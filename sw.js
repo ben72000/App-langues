@@ -1,9 +1,14 @@
 /* Service worker : coquille applicative en cache, réseau inutile. */
-const CACHE = 'app-langues-v1';
+const CACHE = 'app-langues-v2';
 const SHELL = [
   './', './index.html', './style.css', './app.webmanifest',
-  './js/app.js', './js/db.js', './js/fsrs.js', './js/lang.js', './js/io.js',
-  './data/dict-ru.json', './data/dict-uk.json', './icons/icon.svg',
+  './js/app.js', './js/db.js', './js/fsrs.js', './js/lang.js',
+  './js/backup.js', './js/files.js', './js/speech.js',
+  './js/state.js', './js/session.js', './js/router.js',
+  './js/views/gate.js', './js/views/word-sheet.js', './js/views/library.js',
+  './js/views/review.js', './js/views/words.js', './js/views/profile.js',
+  './data/dict-ru.json', './data/dict-uk.json', './data/dict-fr.json',
+  './icons/icon.svg',
 ];
 
 self.addEventListener('install', (e) => {

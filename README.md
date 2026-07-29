@@ -1,11 +1,82 @@
 # Ударе́ние
 
 Application personnelle d'apprentissage du russe, de l'ukrainien et du français.
-Hors ligne d'abord, multi-profils, sans compte, sans serveur, sans dépendance.
+Hors ligne d'abord, multi-profils, sans compte, sans serveur, sans build.
 
-**Phase 1 livrée.** Profils indépendants, bibliothèque de textes, lecteur immersif
-avec toucher-pour-traduire, lemmatisation hors ligne, ordonnanceur FSRS,
-import de listes CSV, sauvegarde et restauration JSON, synthèse vocale native.
+---
+
+## Architecture
+
+Une règle : **chaque fichier a une seule responsabilité, et ne connaît que ce
+dont il a réellement besoin.** Aucun outil de compilation, aucun `npm install` :
+ce sont des modules ES natifs, que le navigateur charge directement.
+
+```
+index.html            coquille : structure de la page, rien d'autre
+style.css             direction visuelle
+sw.js                 service worker (cache hors ligne)
+app.webmanifest       installation sur l'écran d'accueil
+
+js/
+  state.js            état partagé + utilitaires DOM — AUCUNE dépendance
+  db.js               IndexedDB, migrations versionnées
+  fsrs.js             algorithme de répétition espacée (pur, testable seul)
+  lang.js             découpage, accents toniques, lemmatisation, voix
+  session.js          profil actif : entrée, barre du haut, XP, série
+  backup.js           import CSV + export/restauration de profil
+  files.js            extraction de texte depuis PDF et Word
+  speech.js           micro + reconnaissance vocale (locale et Groq)
+  router.js           hash de l'URL -> écran
+  app.js              démarrage + délégation globale des événements
+  views/
+    gate.js           choix et création de profil
+    library.js        liste des textes, ajout, lecteur immersif
+    word-sheet.js     fiche mot (partagée) + pratique de prononciation
+    review.js         session de révision
+    words.js          dictionnaire personnel + import CSV
+    profile.js        statistiques, réglages, sauvegarde
+```
+
+### Sens des dépendances
+
+Les flèches vont toujours dans le même sens — **jamais de retour en arrière**.
+C'est ce qui empêche l'enchevêtrement avec le temps.
+
+```
+state.js          (socle, ne dépend de rien)
+   ↑
+db.js  fsrs.js  lang.js          (briques métier, indépendantes entre elles)
+   ↑
+session.js  backup.js  files.js  speech.js     (services)
+   ↑
+views/*.js                        (écrans)
+   ↑
+router.js                         (assemble les écrans)
+   ↑
+app.js                            (démarre tout, câble les événements)
+```
+
+Deux points volontaires, à ne pas « corriger » par mégarde :
+
+- **`session.js` ne importe pas `router.js`.** Il déclenche un événement
+  `hashchange` à la place. Sans ça, les deux fichiers s'importeraient
+  mutuellement (boucle infinie au chargement).
+- **`app.js` est le seul à tout connaître.** C'est son rôle : câbler les
+  clics aux bonnes fonctions. Les écrans, eux, s'ignorent les uns les autres.
+
+### Où ajouter quoi
+
+| Je veux ajouter…                     | Je touche…                                  |
+|--------------------------------------|---------------------------------------------|
+| un nouvel écran                      | `views/mon-ecran.js` + une ligne dans `router.js` + un onglet dans `index.html` |
+| un bouton dans un écran existant     | le fichier de cet écran + un `case` dans `app.js` |
+| un nouveau champ stocké              | `db.js` (nouveau bloc dans `migrate()`, **sans jamais modifier un bloc livré**) |
+| une nouvelle source de fichiers      | `files.js`                                  |
+| changer l'algorithme de révision     | `fsrs.js` uniquement — rien d'autre ne le connaît |
+| une nouvelle langue                  | `lang.js` (`LANGS`) + `data/dict-xx.json`   |
+
+Si un ajout t'oblige à modifier cinq fichiers, c'est le signe que la
+frontière est mal placée : mieux vaut repenser le découpage que forcer.
 
 ---
 
@@ -20,40 +91,23 @@ python3 -m http.server 8080
 # puis http://localhost:8080
 ```
 
-## Déployer sur GitHub Pages
+## Déployer
 
-```bash
-git init
-git add .
-git commit -m "Phase 1 : profils, lecteur, FSRS, import"
-git branch -M main
-git remote add origin https://github.com/<utilisateur>/<depot>.git
-git push -u origin main
-```
+Le dépôt se publie tel quel sur GitHub Pages (**Settings → Pages → main / root**).
+Aucune étape de compilation : ce que tu vois est ce qui tourne.
 
-Dans le dépôt : **Settings → Pages → Source : Deploy from a branch → main / (root)**.
-L'application est servie en HTTPS, donc installable comme PWA. Sur Android :
-menu Chrome → *Ajouter à l'écran d'accueil*. Sur iOS : Partager → *Sur l'écran d'accueil*.
-Aucune compilation, aucun `npm install`, aucune clé d'API.
+**Depuis un iPhone**, l'envoi de plusieurs dossiers d'un coup via Safari est peu
+fiable (les sous-dossiers sont aplatis). Deux options :
+- créer les fichiers un par un sur github.com (**Add file → Create new file**),
+  en tapant le chemin complet — écrire `js/views/gate.js` dans le champ du nom
+  crée automatiquement les dossiers ;
+- ou passer par un ordinateur / une app Git le temps du premier envoi, puis
+  éditer fichier par fichier ensuite (ce qui est justement plus simple avec
+  cette architecture qu'avec un fichier unique de 2 000 lignes).
 
 ---
 
-## Architecture
-
-```
-index.html          coquille : porte d'entrée, onglets, feuille inférieure
-style.css           direction visuelle (voir « Signature » plus bas)
-sw.js               service worker, cache d'abord — démarre en mode avion
-app.webmanifest     installation sur l'écran d'accueil
-js/db.js            IndexedDB, migrations versionnées
-js/fsrs.js          ordonnanceur FSRS-5, sans dépendance
-js/lang.js          découpage, accents toniques, lemmatisation, voix
-js/io.js            import CSV, export/import de profil
-js/app.js           routeur et vues
-data/dict-*.json    dictionnaires embarqués (échantillons)
-```
-
-### Stockage
+## Stockage
 
 Un seul IndexedDB, huit magasins : `meta`, `users`, `texts`, `vocab`,
 `contexts`, `reviews`, `grammar`, `notions`. Chaque ligne porte un `userId` :
@@ -66,29 +120,28 @@ Le magasin **`reviews` est un journal complet**, pas un état courant. C'est ce
 qui permettra plus tard de ré-optimiser les paramètres FSRS sur ton propre
 historique. Un état courant seul ne se rejoue pas.
 
-### Ordonnancement
+## Ordonnancement
 
-FSRS-5 plutôt que SM-2. SM-2 date de 1987 et ne modélise pas la stabilité
-mnésique ; FSRS est l'algorithme retenu par Anki depuis la v23.10 et réduit la
-charge de révision à rétention égale. Implémentation autonome dans `js/fsrs.js`,
-19 paramètres par défaut, rétention cible 0,9.
-
-Pour passer à la bibliothèque officielle `ts-fsrs`, seuls `schedule()` et
-`preview()` sont à réimplémenter — rien d'autre dans l'application ne connaît
-l'algorithme.
+FSRS-5 plutôt que SM-2 (1987, ne modélise pas la stabilité mnésique). FSRS est
+l'algorithme retenu par Anki depuis la v23.10. Implémentation autonome dans
+`fsrs.js`, 19 paramètres par défaut, rétention cible 0,9. Pour passer à la
+bibliothèque officielle `ts-fsrs`, seuls `schedule()` et `preview()` sont à
+réimplémenter — rien d'autre dans l'application ne connaît l'algorithme.
 
 Un échec ne repousse pas la carte à demain : elle revient en fin de session.
 
-### Signature visuelle
+## Prononciation
 
-L'accent tonique (´) — le diacritique que portent les textes russes et
-ukrainiens pour apprenants. Il sert de marque, et les mots en cours
-d'acquisition le portent dans le lecteur au lieu d'un soulignement.
-C'est aussi le caractère que `stripStress()` doit retirer avant toute
-recherche au dictionnaire et avant tout envoi au moteur vocal, sinon la voix
-bafouille sur за́мок.
+Deux moteurs, choisis automatiquement :
 
----
+1. **Groq** (Whisper Large v3 Turbo) si une clé API est renseignée dans Profil.
+   Nettement plus précis. Gratuit jusqu'à 2 000 requêtes/jour.
+2. **Modèle local** (Whisper base via transformers.js) sinon, ou si Groq échoue.
+   Se télécharge une fois (~150 Mo), puis fonctionne hors ligne.
+
+La clé API **ne quitte jamais l'appareil** : elle vit dans IndexedDB, n'est pas
+dans le code publié sur GitHub, et `exportProfile()` la retire explicitement des
+sauvegardes. Ne jamais écrire de clé en dur dans un fichier du dépôt.
 
 ## Dictionnaires
 
@@ -102,43 +155,18 @@ bafouille sur за́мок.
 }
 ```
 
-`forms` est la table forme fléchie → lemme. C'est elle qui rend le
-toucher-pour-traduire utilisable en russe et en ukrainien : sans elle,
-`собакою` ne renvoie rien.
-
-Les fichiers livrés sont des **échantillons de démonstration** (une vingtaine de
-lemmes par langue). Pour les remplacer :
+`forms` est la table forme fléchie → lemme : sans elle, `собакою` ne renvoie
+rien. Les fichiers livrés sont des **échantillons** (~20 lemmes par langue).
 
 | Langue | Source libre | Remarque |
 |---|---|---|
 | Russe | OpenRussian, Wiktionnaire | formes fléchies fournies |
-| Ukrainien | VESUM / `dict_uk` (Andriy Rysin) | la référence morphologique libre |
+| Ukrainien | VESUM / `dict_uk` (Andriy Rysin) | référence morphologique libre |
 | Français | Lexique383, Wiktionnaire | flexion plus légère |
 
-**Plafonne aux lemmes les plus fréquents** — de l'ordre de 30 000. VESUM complet
-représente plusieurs millions de formes : intenable dans un seul JSON chargé en
-mémoire sur téléphone. Si tu veux aller au-delà, découpe `forms` par première
-lettre en fichiers séparés et charge à la demande ; `loadDict()` est déjà le
-seul point d'entrée à modifier.
-
----
-
-## Import de listes
-
-Onglet **Mots → Importer une liste**. CSV, TSV ou TXT, séparateur détecté
-automatiquement, guillemets gérés. L'écran demande quelle colonne contient le
-mot et quelle colonne la traduction. Les doublons (même lemme normalisé) sont
-ignorés, pas dupliqués. Chaque mot importé entre directement dans la file FSRS.
-
-## Sauvegarde
-
-Onglet **Profil → Exporter ma sauvegarde** : un JSON contenant le profil, les
-textes, les mots, les contextes et le journal de révisions. La restauration ne
-remplace jamais un profil existant — en cas de collision d'identifiants, elle
-crée un profil « (restauré) ».
-
-C'est le prix du tout-local : **sans export récent, un téléphone perdu emporte
-la progression.** Un rappel mensuel dans le calendrier est un bon réflexe.
+Plafonner aux ~30 000 lemmes les plus fréquents. Au-delà, découper `forms` par
+première lettre et charger à la demande : `loadDict()` dans `lang.js` est le
+seul point à modifier.
 
 ---
 
@@ -151,24 +179,22 @@ la progression.** Un rappel mensuel dans le calendrier est un bon réflexe.
   semaines d'inactivité. Installer la PWA sur l'écran d'accueil protège les
   données. Exporter régulièrement reste la vraie garantie.
 - **Lemmatisation par table.** Une table de formes ne désambiguïse pas :
-  `стали` renvoie un seul lemme, pas le bon selon le contexte. Un vrai
-  analyseur morphologique est hors de portée du tout-hors-ligne.
+  `стали` renvoie un seul lemme, pas le bon selon le contexte.
 - **Pas de synchronisation.** Deux appareils = deux bases. L'export JSON est
   le seul pont.
+- **Rien ne tourne en arrière-plan.** Safari suspend l'exécution dès que
+  l'onglet n'est plus actif. Toute reconnaissance vocale exige l'app ouverte.
 
-## Phase 2 — ce que la base attend déjà
+## Suite
 
-- Analyse grammaticale d'une phrase sélectionnée (appel API, réponse JSON
-  stricte, mise en cache locale) → magasins `grammar` et `notions`.
-- Exercices à trous mêlés aux cartes de vocabulaire dans la même session.
-  Prévoir un **tableau de réponses acceptables**, pas une chaîne unique :
-  une seule réponse attendue produit des faux négatifs constants sur des
-  langues à ordre libre et à aspect verbal.
+- Analyse grammaticale d'une phrase sélectionnée → magasins `grammar` / `notions`.
+  Prévoir un **tableau de réponses acceptables**, pas une chaîne unique : une
+  seule réponse attendue produit des faux négatifs constants sur des langues à
+  ordre libre et à aspect verbal.
+- Exercices de grammaire mêlés aux cartes de vocabulaire dans la même session.
 - Générateur de textes à partir des mots en cours d'acquisition.
-- Import EPUB et PDF.
 
 ## Licence
 
-Usage personnel. Les dictionnaires que tu ajouteras gardent la licence de leur
-source — VESUM et OpenRussian ont chacun la leur, à vérifier avant toute
-redistribution du dépôt.
+Usage personnel. Les dictionnaires ajoutés gardent la licence de leur source —
+VESUM et OpenRussian ont chacun la leur, à vérifier avant toute redistribution.

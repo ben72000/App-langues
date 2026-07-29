@@ -298,27 +298,19 @@ textarea{ resize:vertical; font-family:var(--read); line-height:1.6; }
 </style>
 </head>
 <body>
-
 <div id="boot-error" hidden></div>
-
-<!-- ========== PORTE D'ENTRÉE : CHOIX DU PROFIL ========== -->
 <section id="gate" class="gate" hidden>
   <header class="gate__head">
     <div class="mark" aria-hidden="true"><span class="mark__stroke"></span>A</div>
     <h1 class="gate__title">Qui apprend<br>aujourd'hui&nbsp;?</h1>
   </header>
-
   <div id="slots" class="slots"></div>
-
   <div class="gate__actions">
     <button class="btn btn--primary" data-action="new-profile">Créer un profil</button>
     <button class="btn btn--ghost" data-action="restore-backup">Restaurer une sauvegarde</button>
   </div>
 </section>
-
-<!-- ========== APPLICATION ========== -->
 <div id="shell" class="shell" hidden>
-
   <header class="topbar">
     <button class="topbar__avatar" data-action="switch-profile" aria-label="Changer de profil">
       <span id="tb-initial">?</span>
@@ -332,9 +324,7 @@ textarea{ resize:vertical; font-family:var(--read); line-height:1.6; }
       <span class="stat" title="Expérience"><span class="stat__k">xp</span><b id="tb-xp">0</b></span>
     </div>
   </header>
-
   <main id="view" class="view" tabindex="-1"></main>
-
   <nav class="tabs" role="tablist">
     <a class="tab" href="#/library"  data-tab="library"><span class="tab__ico">▤</span>Textes</a>
     <a class="tab" href="#/review"   data-tab="review"><span class="tab__ico">◈</span>Réviser<em id="tab-due" class="badge" hidden>0</em></a>
@@ -342,34 +332,22 @@ textarea{ resize:vertical; font-family:var(--read); line-height:1.6; }
     <a class="tab" href="#/profile"  data-tab="profile"><span class="tab__ico">◍</span>Profil</a>
   </nav>
 </div>
-
-<!-- ========== FEUILLE INFÉRIEURE (fiche mot) ========== -->
 <div id="sheet" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-word">
   <div class="sheet__grab" data-action="close-sheet"></div>
   <div id="sheet-body" class="sheet__body"></div>
 </div>
 <div id="scrim" class="scrim" hidden data-action="close-sheet"></div>
-
 <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
-
 <script>
-// ============================================================
-// Ударе́ние — build mono-fichier (déploiement iPhone sans Git)
-// Toute la logique multi-modules d'origine, aplatie ici.
-// ============================================================
-
 window.addEventListener('error', (e) => showBootError(e.message + '\n' + (e.error && e.error.stack || '')));
 window.addEventListener('unhandledrejection', (e) => showBootError('Promesse rejetée : ' + (e.reason && e.reason.message || e.reason)));
-
 function showBootError(msg) {
   const el = document.getElementById('boot-error');
   el.hidden = false;
   el.innerHTML = '<h2>Une erreur a empêché le démarrage</h2>Envoie ce texte :\n\n' + msg.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 }
-
 // ---------- dictionnaires embarqués ----------
 const DICTS = {"ru": {"lang": "ru", "source": "Échantillon de démonstration. Remplacer par un export OpenRussian / Wiktionnaire.", "lemmas": {"собака": {"t": "chien", "g": "nom, féminin"}, "город": {"t": "ville", "g": "nom, masculin"}, "читать": {"t": "lire", "g": "verbe, imperfectif (pf. прочитать)"}, "говорить": {"t": "parler, dire", "g": "verbe, imperfectif (pf. сказать)"}, "книга": {"t": "livre", "g": "nom, féminin"}, "хороший": {"t": "bon, bien", "g": "adjectif"}, "день": {"t": "jour", "g": "nom, masculin"}, "работа": {"t": "travail", "g": "nom, féminin"}, "жить": {"t": "vivre, habiter", "g": "verbe, imperfectif"}, "друг": {"t": "ami", "g": "nom, masculin"}, "вода": {"t": "eau", "g": "nom, féminin"}, "утро": {"t": "matin", "g": "nom, neutre"}, "делать": {"t": "faire", "g": "verbe, imperfectif (pf. сделать)"}, "новый": {"t": "nouveau", "g": "adjectif"}, "большой": {"t": "grand", "g": "adjectif"}, "здравствуйте": {"t": "bonjour (vouvoiement)", "g": "formule"}, "спасибо": {"t": "merci", "g": "formule"}, "замок": {"t": "château / serrure (selon l'accent tonique)", "g": "nom, masculin"}}, "forms": {"собаки": "собака", "собаке": "собака", "собаку": "собака", "собакой": "собака", "собакою": "собака", "собаками": "собака", "собак": "собака", "города": "город", "городе": "город", "городу": "город", "городом": "город", "городах": "город", "городов": "город", "читаю": "читать", "читаешь": "читать", "читает": "читать", "читаем": "читать", "читаете": "читать", "читают": "читать", "читал": "читать", "читала": "читать", "читали": "читать", "говорю": "говорить", "говоришь": "говорить", "говорит": "говорить", "говорим": "говорить", "говорят": "говорить", "говорил": "говорить", "говорила": "говорить", "книги": "книга", "книге": "книга", "книгу": "книга", "книгой": "книга", "книг": "книга", "книгах": "книга", "хорошая": "хороший", "хорошее": "хороший", "хорошие": "хороший", "хорошего": "хороший", "хорошем": "хороший", "дня": "день", "дню": "день", "днём": "день", "дне": "день", "дни": "день", "дней": "день", "работы": "работа", "работе": "работа", "работу": "работа", "работой": "работа", "работах": "работа", "живу": "жить", "живёшь": "жить", "живет": "жить", "живёт": "жить", "живём": "жить", "живут": "жить", "жил": "жить", "жила": "жить", "друга": "друг", "другу": "друг", "другом": "друг", "друге": "друг", "друзья": "друг", "друзей": "друг", "воды": "вода", "воде": "вода", "воду": "вода", "водой": "вода", "утра": "утро", "утру": "утро", "утром": "утро", "утре": "утро", "делаю": "делать", "делаешь": "делать", "делает": "делать", "делаем": "делать", "делают": "делать", "делал": "делать", "делала": "делать", "новая": "новый", "новое": "новый", "новые": "новый", "нового": "новый", "новом": "новый", "большая": "большой", "большое": "большой", "большие": "большой", "большого": "большой", "замка": "замок", "замку": "замок", "замком": "замок", "замки": "замок"}}, "uk": {"lang": "uk", "source": "Échantillon de démonstration. Remplacer par un export VESUM / dict_uk.", "lemmas": {"собака": {"t": "chien", "g": "nom, masculin/féminin"}, "місто": {"t": "ville", "g": "nom, neutre"}, "читати": {"t": "lire", "g": "verbe, imperfectif (pf. прочитати)"}, "говорити": {"t": "parler", "g": "verbe, imperfectif"}, "книга": {"t": "livre", "g": "nom, féminin"}, "добрий": {"t": "bon", "g": "adjectif"}, "день": {"t": "jour", "g": "nom, masculin"}, "робота": {"t": "travail", "g": "nom, féminin"}, "жити": {"t": "vivre, habiter", "g": "verbe, imperfectif"}, "друг": {"t": "ami", "g": "nom, masculin"}, "вода": {"t": "eau", "g": "nom, féminin"}, "ранок": {"t": "matin", "g": "nom, masculin"}, "робити": {"t": "faire", "g": "verbe, imperfectif (pf. зробити)"}, "новий": {"t": "nouveau", "g": "adjectif"}, "великий": {"t": "grand", "g": "adjectif"}, "дякую": {"t": "merci", "g": "formule (1re pers. de дякувати)"}, "будь ласка": {"t": "s'il vous plaît", "g": "formule"}}, "forms": {"собаки": "собака", "собаці": "собака", "собаку": "собака", "собакою": "собака", "собаками": "собака", "собак": "собака", "міста": "місто", "місті": "місто", "містом": "місто", "міст": "місто", "містах": "місто", "читаю": "читати", "читаєш": "читати", "читає": "читати", "читаємо": "читати", "читають": "читати", "читав": "читати", "читала": "читати", "говорю": "говорити", "говориш": "говорити", "говорить": "говорити", "говоримо": "говорити", "говорять": "говорити", "книги": "книга", "книзі": "книга", "книгу": "книга", "книгою": "книга", "книжок": "книга", "добра": "добрий", "добре": "добрий", "добрі": "добрий", "доброго": "добрий", "дня": "день", "дню": "день", "днем": "день", "дні": "день", "днів": "день", "роботи": "робота", "роботі": "робота", "роботу": "робота", "роботою": "робота", "живу": "жити", "живеш": "жити", "живе": "жити", "живемо": "жити", "живуть": "жити", "жив": "жити", "жила": "жити", "друга": "друг", "другу": "друг", "другом": "друг", "друзі": "друг", "друзів": "друг", "води": "вода", "воді": "вода", "воду": "вода", "водою": "вода", "ранку": "ранок", "ранком": "ранок", "ранки": "ранок", "роблю": "робити", "робиш": "робити", "робить": "робити", "робимо": "робити", "роблять": "робити", "робив": "робити", "нова": "новий", "нове": "новий", "нові": "новий", "нового": "новий", "велика": "великий", "велике": "великий", "великі": "великий", "великого": "великий", "дякувати": "дякую"}}, "fr": {"lang": "fr", "source": "Échantillon de démonstration.", "lemmas": {"chien": {"t": "собака", "g": "nom, masculin"}, "ville": {"t": "город / місто", "g": "nom, féminin"}, "lire": {"t": "читать / читати", "g": "verbe, 3e groupe"}, "livre": {"t": "книга", "g": "nom, masculin"}, "travail": {"t": "работа / робота", "g": "nom, masculin"}}, "forms": {"chiens": "chien", "villes": "ville", "lis": "lire", "lit": "lire", "lisent": "lire", "livres": "livre"}}};
-
 // ---------- db.js ----------
 const db = (function(){
 /* ==========================================================
@@ -490,7 +468,6 @@ function uid() {
 
   return { open, get, all, byIndex, put, putMany, remove, countIndex, meta, uid, DB_NAME, DB_VERSION };
 })();
-
 // ---------- fsrs.js ----------
 /* ==========================================================
    fsrs.js — Free Spaced Repetition Scheduler, variante FSRS-5.
@@ -652,7 +629,6 @@ function preview(card, opts = {}) {
   return out;
 }
 
-
 // ---------- lang.js ----------
 /* ==========================================================
    lang.js — découpage du texte, lemmatisation hors ligne,
@@ -780,6 +756,30 @@ function speak(text, lang, rate = 0.85) {
   return true;
 }
 
+/* ---------------- Comparaison de prononciation ---------------- */
+
+function levenshtein(a, b) {
+  const m = a.length, n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      dp[i][j] = a[i - 1] === b[j - 1]
+        ? dp[i - 1][j - 1]
+        : 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
+    }
+  }
+  return dp[m][n];
+}
+
+/** 1 = identique, 0 = rien en commun. */
+function similarity(a, b) {
+  if (!a.length && !b.length) return 1;
+  return 1 - levenshtein(a, b) / Math.max(a.length, b.length);
+}
 
 // ---------- io.js ----------
 const io = (function(){
@@ -872,12 +872,15 @@ async function exportProfile(userId) {
   const vocabIds = new Set(vocab.map(v => v.id));
   const contexts = (await db.all('contexts')).filter(c => vocabIds.has(c.vocabId));
 
+  // La clé API ne quitte jamais cet appareil, même dans une sauvegarde.
+  const { groqApiKey, ...userSafe } = user;
+
   return {
     format: BACKUP_FORMAT,
     app: 'app-langues',
     dbVersion: db.DB_VERSION,
     exportedAt: new Date().toISOString(),
-    user, texts, vocab, contexts, reviews, grammar,
+    user: userSafe, texts, vocab, contexts, reviews, grammar,
   };
 }
 
@@ -1030,9 +1033,118 @@ async function extractDocxText(arrayBuffer) {
   return (result.value || '').trim();
 }
 
-  return { sniffDelimiter, parseCSV, importVocab, exportProfile, download, importProfile, pickFile, pickBinaryFile, extractPdfText, extractDocxText };
-})();
+/* ---------------- Prononciation (Whisper, dans le navigateur) ----------------
+   Reconnaissance vocale locale via transformers.js (Hugging Face) + Whisper.
+   Le modèle (~150 Mo) se télécharge une fois, à la première pratique, puis
+   reste en cache dans le navigateur — plus jamais de connexion nécessaire
+   ensuite pour cette fonction. Accéléré par WebGPU si disponible (iOS 26+),
+   sinon calcul CPU (WASM), plus lent mais fonctionnel.
+*/
+const TRANSFORMERS_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.2.0';
+const WHISPER_MODEL = 'Xenova/whisper-base';
+const WHISPER_LANG_NAMES = { fr: 'french', ru: 'russian', uk: 'ukrainian' };
 
+let _whisperPipeline = null;
+async function ensureWhisper() {
+  if (_whisperPipeline) return _whisperPipeline;
+  let pipeline;
+  try {
+    ({ pipeline } = await import(TRANSFORMERS_URL));
+  } catch {
+    throw new Error("Connexion nécessaire pour activer la reconnaissance vocale (une seule fois).");
+  }
+  try {
+    _whisperPipeline = await pipeline('automatic-speech-recognition', WHISPER_MODEL, { device: 'webgpu' });
+  } catch {
+    // Repli CPU si WebGPU indisponible ou instable sur cet appareil.
+    _whisperPipeline = await pipeline('automatic-speech-recognition', WHISPER_MODEL);
+  }
+  return _whisperPipeline;
+}
+
+/** Demande l'accès au micro. Déclenche l'invite système la première fois. */
+function requestMic() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    return Promise.reject(new Error("Micro non disponible sur ce navigateur."));
+  }
+  return navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+  });
+}
+
+/** Démarre un enregistrement sur un flux micro déjà ouvert. */
+function startRecording(stream) {
+  const mime = window.MediaRecorder?.isTypeSupported?.('audio/mp4') ? 'audio/mp4' : '';
+  const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+  const chunks = [];
+  recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  const done = new Promise((resolve) => {
+    recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
+  });
+  recorder.start();
+  return {
+    stop() {
+      recorder.stop();
+      stream.getTracks().forEach(t => t.stop());
+      return done;
+    },
+  };
+}
+
+/** Décode un blob audio en Float32Array mono 16 kHz — le format que Whisper attend. */
+async function decodeTo16kMono(blob) {
+  const buf = await blob.arrayBuffer();
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx({ sampleRate: 16000 });
+  try {
+    const audioBuffer = await ctx.decodeAudioData(buf);
+    return audioBuffer.getChannelData(0);
+  } finally {
+    ctx.close();
+  }
+}
+
+/** Transcrit un enregistrement dans la langue donnée ('fr'|'ru'|'uk'). */
+async function transcribeRecording(blob, lang) {
+  const audio = await decodeTo16kMono(blob);
+  if (audio.length < 1600) throw new Error("Rien entendu — réessaie.");
+  const asr = await ensureWhisper();
+  const language = WHISPER_LANG_NAMES[lang] || lang;
+  const out = await asr(audio, { language, task: 'transcribe' });
+  return (out.text || '').trim();
+}
+
+/* ---------------- Prononciation (Whisper, dans le cloud) ----------------
+   Optionnel : si l'utilisateur fournit sa propre clé API Groq, on privilégie
+   ce modèle (Whisper Large v3 Turbo), sensiblement plus précis que la petite
+   version embarquée dans le navigateur. La clé n'est stockée que sur cet
+   appareil (IndexedDB), jamais dans le dépôt GitHub, et jamais incluse dans
+   les sauvegardes exportées. En cas d'échec (pas de réseau, clé invalide,
+   quota dépassé), on bascule automatiquement sur le modèle local.
+*/
+const GROQ_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
+const GROQ_MODEL = 'whisper-large-v3-turbo';
+
+async function transcribeCloud(blob, lang, apiKey) {
+  const ext = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('webm') ? 'webm' : 'wav';
+  const form = new FormData();
+  form.append('file', blob, `audio.${ext}`);
+  form.append('model', GROQ_MODEL);
+  form.append('language', lang);
+  form.append('response_format', 'json');
+
+  const res = await fetch(GROQ_URL, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}` },
+    body: form,
+  });
+  if (!res.ok) throw new Error(`Groq a refusé la requête (code ${res.status}).`);
+  const data = await res.json();
+  return (data.text || '').trim();
+}
+
+  return { sniffDelimiter, parseCSV, importVocab, exportProfile, download, importProfile, pickFile, pickBinaryFile, extractPdfText, extractDocxText, requestMic, startRecording, transcribeRecording, transcribeCloud };
+})();
 // ---------- app.js ----------
 /* ==========================================================
    app.js — routeur et vues.
@@ -1324,10 +1436,14 @@ async function openWord(word, at) {
         <div class="sheet__word">${esc(word)}</div>
         ${dict.lemma && dict.lemma !== key ? `<div class="sheet__lemma">forme de <b>${esc(dict.lemma)}</b></div>` : ''}
       </div>
-      <button class="btn btn--sm btn--ghost" data-action="speak" data-text="${esc(word)}" aria-label="Écouter">♪</button>
+      <div class="row" style="gap:6px">
+        <button class="btn btn--sm btn--ghost" data-action="speak" data-text="${esc(word)}" aria-label="Écouter">♪</button>
+        <button class="btn btn--sm btn--ghost" id="mic-btn" data-action="practice-pronounce" data-text="${esc(word)}" data-lang="${lang}" aria-label="S'entraîner à prononcer">🎤</button>
+      </div>
     </div>
     ${trad ? `<div class="sheet__trad">${esc(trad)}</div>` : `<div class="sheet__trad" style="color:var(--muted)">Pas encore de traduction — ajoute-la toi-même.</div>`}
     ${gram ? `<div class="sheet__gram">${esc(gram)}</div>` : ''}
+    <div id="pronounce-result" class="sub" style="min-height:18px;margin-top:8px"></div>
     ${!trad ? `<label class="field" style="margin-top:12px">Traduction
         <input type="text" id="sh-trad" placeholder="En ${LANGS[state.user.native].name}"></label>` : ''}
     ${sentence ? `<div class="sheet__ctx">${esc(sentence)}</div>` : ''}
@@ -1343,7 +1459,11 @@ async function openWord(word, at) {
   $('#sheet').dataset.at = at;
 }
 
-function closeSheet() { $('#sheet').hidden = true; $('#scrim').hidden = true; }
+function closeSheet() {
+  $('#sheet').hidden = true;
+  $('#scrim').hidden = true;
+  if (state.rec) { clearTimeout(state.recTimeout); state.rec.stop(); state.rec = null; }
+}
 
 async function saveWord(word, lemma, status) {
   const lang = state.user.target;
@@ -1377,6 +1497,81 @@ async function saveWord(word, lemma, status) {
   closeSheet();
   toast(status === 'learning' ? 'Ajouté aux révisions' : status === 'known' ? 'Marqué comme connu' : 'Ignoré');
   if (location.hash.startsWith('#/read/')) viewReader(state.text.id);
+}
+
+/* ---------------- Prononciation ---------------- */
+
+async function togglePronunciation(word, lang) {
+  const btn = $('#mic-btn');
+  const out = $('#pronounce-result');
+  if (!btn || !out || state.recPending) return;
+
+  if (state.rec) {
+    state.recPending = true;
+    clearTimeout(state.recTimeout);
+    btn.textContent = '…';
+    btn.disabled = true;
+    const blob = await state.rec.stop();
+    state.rec = null;
+    const key = state.user.groqApiKey;
+    out.textContent = key
+      ? 'Reconnaissance via Groq…'
+      : 'Reconnaissance en cours… (la première fois, ça télécharge un petit modèle)';
+    try {
+      let heard;
+      if (key) {
+        try {
+          heard = await io.transcribeCloud(blob, lang, key);
+        } catch (err) {
+          out.textContent = 'Groq indisponible, bascule sur le modèle local…';
+          heard = await io.transcribeRecording(blob, lang);
+        }
+      } else {
+        heard = await io.transcribeRecording(blob, lang);
+      }
+      renderPronounceResult(word, heard, lang);
+    } catch (e) {
+      out.textContent = e.message || 'Reconnaissance impossible.';
+    } finally {
+      btn.textContent = '🎤';
+      btn.disabled = false;
+      state.recPending = false;
+    }
+    return;
+  }
+
+  state.recPending = true;
+  btn.textContent = '…';
+  btn.disabled = true;
+  out.textContent = '';
+  try {
+    const stream = await io.requestMic();
+    state.rec = io.startRecording(stream);
+    btn.textContent = '⏹';
+    out.textContent = 'Écoute… touche ⏹ quand tu as fini';
+    state.recTimeout = setTimeout(() => { if (state.rec) togglePronunciation(word, lang); }, 5000);
+  } catch (e) {
+    out.textContent = "Micro indisponible — vérifie l'autorisation dans Réglages.";
+  } finally {
+    btn.disabled = false;
+    state.recPending = false;
+  }
+}
+
+function renderPronounceResult(target, heard, lang) {
+  const out = $('#pronounce-result');
+  if (!out) return;
+  const clean = (s) => normalize(s, lang).replace(/[^\p{L}\p{M}']/gu, '');
+  const a = clean(target), b = clean(heard);
+  if (!b) { out.textContent = 'Rien entendu — réessaie.'; return; }
+  const sim = similarity(a, b);
+  if (sim >= 0.92) {
+    out.innerHTML = `<span style="color:var(--ok)">✓ Bien prononcé</span>`;
+  } else if (sim >= 0.6) {
+    out.innerHTML = `Proche — j'ai entendu « ${esc(heard)} »`;
+  } else {
+    out.innerHTML = `J'ai entendu « ${esc(heard)} », pas tout à fait <b>${esc(target)}</b>. Réessaie ?`;
+  }
 }
 
 /* ---------------- Révision ---------------- */
@@ -1557,6 +1752,14 @@ async function viewProfile() {
     ${voiceAvailable(u.target) ? '' : `<p class="sub" style="margin-top:10px;color:var(--warn)">Aucune voix ${LANGS[u.target].name} installée sur cet appareil. Réglages → Accessibilité → Synthèse vocale.</p>`}
 
     <hr class="hr">
+    <div class="k">Reconnaissance vocale (prononciation)</div>
+    <p class="sub">Sans clé : modèle intégré, gratuit, hors ligne après le premier essai. Avec une clé Groq (gratuite, sans carte) : nettement plus précis, via internet.</p>
+    <label class="field">Clé API Groq — optionnel
+      <input type="password" id="groq-key" placeholder="gsk_…" value="${esc(u.groqApiKey || '')}" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </label>
+    <p class="sub" style="margin-top:6px">Reste uniquement sur cet appareil — jamais sur GitHub, jamais dans une sauvegarde exportée. À obtenir sur console.groq.com (gratuit).</p>
+
+    <hr class="hr">
     <div class="k">Sauvegarde</div>
     <p class="sub">Tout vit sur cet appareil. Sans export récent, un téléphone perdu emporte la progression.</p>
     <div class="stack">
@@ -1660,6 +1863,10 @@ document.addEventListener('click', async (e) => {
     case 'learn':  { const b = e.target.closest('[data-action]'); return saveWord(b.dataset.word, b.dataset.lemma, 'learning'); }
     case 'know':   { const b = e.target.closest('[data-action]'); return saveWord(b.dataset.word, b.dataset.lemma, 'known'); }
     case 'ignore': { const b = e.target.closest('[data-action]'); return saveWord(b.dataset.word, b.dataset.lemma, 'ignored'); }
+    case 'practice-pronounce': {
+      const b = e.target.closest('[data-action]');
+      return togglePronunciation(b.dataset.text, b.dataset.lang);
+    }
     case 'import-file':      return importFileFlow();
     case 'import-csv':      return importCsvFlow();
     case 'run-import':      return runImport();
@@ -1673,6 +1880,14 @@ document.addEventListener('input', async (e) => {
     state.user.ttsRate = +e.target.value;
     $('#rate-v').textContent = e.target.value;
     await db.put('users', state.user);
+  }
+  if (e.target.id === 'groq-key') {
+    clearTimeout(state.groqKeyTimer);
+    const val = e.target.value.trim();
+    state.groqKeyTimer = setTimeout(async () => {
+      state.user.groqApiKey = val;
+      await db.put('users', state.user);
+    }, 500);
   }
 });
 

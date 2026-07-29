@@ -14,6 +14,7 @@ export async function viewWords() {
     .sort((a, b) => a.due.localeCompare(b.due));
   const learning = vocab.filter(v => v.status === 'learning');
   const known = vocab.filter(v => v.status === 'known');
+  const phrases = vocab.filter(v => v.lemma.includes(' '));
 
   $('#view').innerHTML = `
     <h2 class="h">Mots</h2>
@@ -21,13 +22,14 @@ export async function viewWords() {
       <div class="metric"><b>${learning.length}</b><span>en cours</span></div>
       <div class="metric"><b>${known.length}</b><span>acquis</span></div>
     </div>
+    ${phrases.length ? `<p class="sub" style="margin-top:-8px">dont ${phrases.length} expression${phrases.length > 1 ? 's' : ''}</p>` : ''}
     <button class="btn btn--wide btn--ghost" data-action="import-csv">Importer une liste (CSV, TSV)</button>
     <hr class="hr">
     ${vocab.length ? `<div class="wlist">${vocab.slice(0, 300).map(v => `
       <button class="witem" data-word-id="${esc(v.id)}">
         <span class="dot dot--${v.status}"></span>
         <span>
-          <span class="witem__w">${esc(v.form)}</span>
+          <span class="witem__w${v.lemma.includes(' ') ? ' witem__w--phrase' : ''}">${esc(v.form)}</span>
           <span class="witem__t"> · ${esc(v.translation || '—')}</span>
         </span>
         <span class="witem__due">${v.status === 'learning' ? relDate(v.due) : 'acquis'}</span>

@@ -26,7 +26,13 @@ document.addEventListener('click', async (e) => {
   if (slot) return enter(slot.dataset.user);
 
   const word = e.target.closest('.w');
-  if (word) return openWord(word.dataset.w, word.dataset.at);
+  if (word) {
+    // Le relâchement d'une sélection multi-mots produit aussi un clic :
+    // on l'ignore, sinon la fiche du mot sous le doigt écraserait
+    // celle de l'expression qui vient d'être sélectionnée.
+    if (state.suppressWordClick) return;
+    return openWord(word.dataset.w, word.dataset.at);
+  }
 
   const openText = e.target.closest('[data-open-text]');
   if (openText) { location.hash = '#/read/' + openText.dataset.openText; return; }
@@ -83,6 +89,13 @@ document.addEventListener('click', async (e) => {
     case 'export':          return doExport();
     case 'import-profile':  return doImportProfile();
   }
+});
+
+// Le lecteur signale une sélection multi-mots par un événement plutôt que
+// d'appeler openWord() lui-même : ça évite que library.js et word-sheet.js
+// s'importent mutuellement.
+document.addEventListener('reader:select', (e) => {
+  openWord(e.detail.text, e.detail.at);
 });
 
 document.addEventListener('input', async (e) => {

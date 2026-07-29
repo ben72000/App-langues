@@ -56,13 +56,17 @@ router.js                         (assemble les écrans)
 app.js                            (démarre tout, câble les événements)
 ```
 
-Deux points volontaires, à ne pas « corriger » par mégarde :
+Trois points volontaires, à ne pas « corriger » par mégarde :
 
 - **`session.js` ne importe pas `router.js`.** Il déclenche un événement
   `hashchange` à la place. Sans ça, les deux fichiers s'importeraient
   mutuellement (boucle infinie au chargement).
 - **`app.js` est le seul à tout connaître.** C'est son rôle : câbler les
   clics aux bonnes fonctions. Les écrans, eux, s'ignorent les uns les autres.
+- **`library.js` n'importe pas `word-sheet.js`.** Le lecteur signale une
+  sélection multi-mots par un événement `reader:select`, que `app.js`
+  intercepte. Sans ça, les deux fichiers s'importeraient mutuellement
+  (`word-sheet.js` importe déjà `viewReader`).
 
 ### Où ajouter quoi
 
@@ -74,6 +78,7 @@ Deux points volontaires, à ne pas « corriger » par mégarde :
 | une nouvelle source de fichiers      | `files.js`                                  |
 | changer l'algorithme de révision     | `fsrs.js` uniquement — rien d'autre ne le connaît |
 | une nouvelle langue                  | `lang.js` (`LANGS`) + `data/dict-xx.json`   |
+| un geste dans le lecteur             | `views/library.js` (`attachSelection()`)    |
 
 Si un ajout t'oblige à modifier cinq fichiers, c'est le signe que la
 frontière est mal placée : mieux vaut repenser le découpage que forcer.
@@ -129,6 +134,20 @@ bibliothèque officielle `ts-fsrs`, seuls `schedule()` et `preview()` sont à
 réimplémenter — rien d'autre dans l'application ne connaît l'algorithme.
 
 Un échec ne repousse pas la carte à demain : elle revient en fin de session.
+
+## Mots et expressions
+
+Un simple toucher enregistre un mot. **Appui long puis glissement** sélectionne
+une suite de mots et l'enregistre comme une seule entrée — indispensable pour
+les tournures figées (`у меня есть`, `il y a`), qu'apprendre mot à mot ne sert
+à rien.
+
+La clé d'une entrée est produite par `normalizePhrase()` : uniquement les mots,
+normalisés, séparés d'une espace. La ponctuation disparaît, donc `« читаю
+книгу, »` et `« читаю книгу »` sont bien la même entrée. À l'ouverture d'un
+texte, le lecteur re-repère les expressions connues en comparant des suites de
+mots (les plus longues d'abord), et les souligne d'un trait continu — le tic
+d'accent tonique est réservé aux mots isolés.
 
 ## Prononciation
 

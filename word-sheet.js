@@ -9,7 +9,7 @@
 
 import * as db from '../db.js';
 import { newCard } from '../fsrs.js';
-import { LANGS, normalize, sentenceAt, lookup, similarity } from '../lang.js';
+import { LANGS, normalize, normalizePhrase, sentenceAt, lookup, similarity } from '../lang.js';
 import { state, $, esc, toast, relDate } from '../state.js';
 import { addXp } from '../session.js';
 import { requestMic, startRecording, transcribeRecording, transcribeCloud } from '../speech.js';
@@ -17,9 +17,13 @@ import { viewReader } from './library.js';
 
 export async function openWord(word, at) {
   const lang = state.user.target;
-  const key = normalize(word, lang);
+  const isPhrase = /\s/.test(word.trim());
+  const key = normalizePhrase(word, lang);
   const existing = (await db.byIndex('vocab', 'byUserLemma', [state.user.id, key]))[0];
-  const dict = await lookup(word, lang);
+  // Le dictionnaire embarqué ne contient que des mots isolés.
+  const dict = isPhrase
+    ? { lemma: key, translation: null, grammar: null, found: false }
+    : await lookup(word, lang);
   const sentence = state.text ? sentenceAt(state.text.content, +at) : '';
 
   const trad = existing?.translation || dict.translation;
@@ -28,8 +32,9 @@ export async function openWord(word, at) {
   $('#sheet-body').innerHTML = `
     <div class="row" style="align-items:flex-start;justify-content:space-between">
       <div>
+        ${isPhrase ? '<div class="k" style="margin-bottom:4px">Expression</div>' : ''}
         <div class="sheet__word">${esc(word)}</div>
-        ${dict.lemma && dict.lemma !== key ? `<div class="sheet__lemma">forme de <b>${esc(dict.lemma)}</b></div>` : ''}
+        ${!isPhrase && dict.lemma && dict.lemma !== key ? `<div class="sheet__lemma">forme de <b>${esc(dict.lemma)}</b></div>` : ''}
       </div>
       <div class="row" style="gap:6px">
         <button class="btn btn--sm btn--ghost" data-action="speak" data-text="${esc(word)}" aria-label="Écouter">♪</button>
@@ -41,13 +46,13 @@ export async function openWord(word, at) {
     <div id="pronounce-result" class="sub" style="min-height:18px;margin-top:8px"></div>
     ${!trad ? `<label class="field" style="margin-top:12px">Traduction
         <input type="text" id="sh-trad" placeholder="En ${LANGS[state.user.native].name}"></label>` : ''}
-    ${sentence ? `<div class="sheet__ctx">${esc(sentence)}</div>` : ''}
+    ${sentence && sentence !== word.trim() ? `<div class="sheet__ctx">${esc(sentence)}</div>` : ''}
     <div class="sheet__actions">
       ${existing && existing.status === 'learning'
         ? `<div class="card__meta">Déjà dans tes révisions · ${relDate(existing.due)}</div>`
-        : `<button class="btn btn--primary" data-action="learn" data-word="${esc(word)}" data-lemma="${esc(dict.lemma || key)}">Apprendre ce mot</button>`}
-      <button class="btn btn--ghost" data-action="know" data-word="${esc(word)}" data-lemma="${esc(dict.lemma || key)}">Je le connais déjà</button>
-      <button class="btn btn--ghost" data-action="ignore" data-word="${esc(word)}" data-lemma="${esc(dict.lemma || key)}">Ignorer (nom propre)</button>
+        : `<button class="btn btn--primary" data-action="learn" data-word="${esc(word)}" data-lemma="${esc(dict.lemma || key)}">${isPhrase ? 'Apprendre cette expression' : 'Apprendre ce mot'}</button>`}
+      <button class="btn btn--ghost" data-action="know" data-word="${esc(word)}" data-lemma="${esc(dict.lemma || key)}">Je ${isPhrase ? 'la' : 'le'} connais déjà</button>
+      <button class="btn btn--ghost" data-action="ignore" data-word="${esc(word)}" data-lemma="${esc(dict.lemma || key)}">Ignorer${isPhrase ? '' : ' (nom propre)'}</button>
     </div>`;
   $('#sheet').hidden = false;
   $('#scrim').hidden = false;
@@ -62,17 +67,21 @@ export function closeSheet() {
 
 export async function saveWord(word, lemma, status) {
   const lang = state.user.target;
-  const key = normalize(lemma || word, lang);
+  const isPhrase = /\s/.test(word.trim());
+  // Pour une expression, la clé vient du texte complet : le « lemme »
+  // renvoyé par le dictionnaire ne concerne qu'un mot isolé.
+  const key = isPhrase ? normalizePhrase(word, lang) : normalizePhrase(lemma || word, lang);
   const existing = (await db.byIndex('vocab', 'byUserLemma', [state.user.id, key]))[0];
   const manual = $('#sh-trad')?.value.trim();
-  const dict = await lookup(word, lang);
+  const dict = isPhrase ? { translation: '', grammar: '' } : await lookup(word, lang);
   const now = new Date();
 
   const row = existing ? { ...existing, status } : {
     id: db.uid(), userId: state.user.id, lang,
-    form: word, lemma: key,
+    form: word.replace(/\s+/g, ' ').trim(), lemma: key,
     translation: manual || dict.translation || '',
     grammar: dict.grammar || '',
+    isPhrase,
     status, source: 'reader',
     createdAt: now.toISOString(),
     ...newCard(now),

@@ -10,6 +10,9 @@ export const state = {
   text: null,
   session: null,
   readerSize: 19,
+  readerTokens: null,   // jetons du texte ouvert, pour reconstruire une sélection
+  readerAt: null,       // décalage de chaque jeton dans le texte brut
+  suppressWordClick: false, // évite d'ouvrir un mot juste après une sélection
   rec: null,          // contrôleur d'enregistrement micro en cours, le cas échéant
   recPending: false,
   recTimeout: null,

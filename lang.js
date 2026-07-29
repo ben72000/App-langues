@@ -25,7 +25,7 @@ export function stripStress(s) {
 export function normalize(word, lang) {
   let w = stripStress(word).toLowerCase().replace(/[’ʼ`]/g, "'");
   if (lang === 'ru') w = w.replace(/ё/g, 'е');
-  return w;
+  return w.replace(/\s+/g, ' ').trim();
 }
 
 const TOKEN_RE = /([\p{L}\p{M}][\p{L}\p{M}'’ʼ\u2011-]*)|([^\p{L}\p{M}]+)/gu;
@@ -46,6 +46,17 @@ export function tokenize(text) {
 /** Découpe en paragraphes puis en jetons. */
 export function tokenizeParagraphs(text) {
   return text.split(/\n{1,}/).filter(p => p.trim()).map(tokenize);
+}
+
+/**
+ * Clé canonique d'une expression : uniquement les mots, normalisés,
+ * séparés par une espace simple. La ponctuation et les sauts de ligne
+ * disparaissent, pour que « читаю книгу, » et « читаю книгу » soient
+ * une seule et même entrée. Fonctionne aussi sur un mot isolé, où
+ * elle renvoie exactement le même résultat que normalize().
+ */
+export function normalizePhrase(text, lang) {
+  return tokenize(text).filter(t => t.w).map(t => normalize(t.t, lang)).join(' ');
 }
 
 const SENT_END = /[.!?…。！？]+["»”')\]]*\s+/g;

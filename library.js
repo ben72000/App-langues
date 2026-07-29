@@ -93,20 +93,60 @@ export async function viewReader(id) {
   state.text = t;
 
   const vocab = await db.byIndex('vocab', 'byUser', state.user.id);
-  const byLemma = new Map(vocab.map(v => [v.lemma, v]));
   const lang = state.user.target;
+  const byLemma = new Map(vocab.map(v => [v.lemma, v]));
 
   // Un seul flux de jetons : les décalages restent exacts sur le
   // texte brut, ce dont dépend l'extraction de la phrase source.
   // Les sauts de ligne sont rendus par white-space: pre-wrap.
+  const tokens = tokenize(t.content);
+  const at = [];
   let offset = 0;
-  const html = tokenize(t.content).map(tk => {
-    const at = offset;
-    offset += tk.t.length;
-    if (!tk.w) return esc(tk.t);
+  for (const tk of tokens) { at.push(offset); offset += tk.t.length; }
+  state.readerTokens = tokens;
+  state.readerAt = at;
+
+  // Repérage des expressions déjà enregistrées : on compare des suites
+  // de mots, en ignorant la ponctuation intercalée. Les plus longues
+  // d'abord, pour qu'une expression ne soit pas mangée par une plus courte.
+  const wordPos = [];
+  tokens.forEach((tk, i) => { if (tk.w) wordPos.push(i); });
+  const normWords = wordPos.map(i => normalize(tokens[i].t, lang));
+  const phrases = vocab
+    .filter(v => v.lemma.includes(' '))
+    .map(v => ({ words: v.lemma.split(' '), entry: v }))
+    .sort((a, b) => b.words.length - a.words.length);
+
+  const claim = new Array(tokens.length).fill(null);
+  for (let wi = 0; wi < wordPos.length; wi++) {
+    for (const ph of phrases) {
+      const n = ph.words.length;
+      if (wi + n > wordPos.length) continue;
+      let ok = true;
+      for (let k = 0; k < n; k++) {
+        if (normWords[wi + k] !== ph.words[k]) { ok = false; break; }
+      }
+      if (!ok) continue;
+      const st = wordPos[wi], en = wordPos[wi + n - 1];
+      for (let ti = st; ti <= en; ti++) claim[ti] = { entry: ph.entry, st, en };
+      wi += n - 1;
+      break;
+    }
+  }
+
+  const statusClass = (s) => s === 'learning' ? ' is-learning' : s === 'known' ? ' is-known' : '';
+
+  // Tous les jetons deviennent des éléments, y compris la ponctuation :
+  // c'est ce qui permet de surligner une sélection sans trous.
+  const html = tokens.map((tk, i) => {
+    const c = claim[i];
+    if (c) {
+      const phraseText = t.content.slice(at[c.st], at[c.en] + tokens[c.en].t.length);
+      return `<span class="w w--phrase${statusClass(c.entry.status)}" data-i="${i}" data-w="${esc(phraseText)}" data-at="${at[c.st]}">${esc(tk.t)}</span>`;
+    }
+    if (!tk.w) return `<span class="t" data-i="${i}">${esc(tk.t)}</span>`;
     const known = byLemma.get(normalize(tk.t, lang));
-    const cls = known ? (known.status === 'learning' ? 'w is-learning' : known.status === 'known' ? 'w is-known' : 'w') : 'w';
-    return `<span class="${cls}" data-w="${esc(tk.t)}" data-at="${at}">${esc(tk.t)}</span>`;
+    return `<span class="w${known ? statusClass(known.status) : ''}" data-i="${i}" data-w="${esc(tk.t)}" data-at="${at[i]}">${esc(tk.t)}</span>`;
   }).join('');
 
   $('#view').innerHTML = `
@@ -118,5 +158,102 @@ export async function viewReader(id) {
         <button class="btn btn--sm btn--ghost" data-size="1">A+</button>
       </span>
     </div>
+    <p class="sub reader__hint">Touche un mot. Appui long puis glisse pour enregistrer une expression entière.</p>
     <div class="reader__text" id="reader" style="font-size:${state.readerSize}px">${html}</div>`;
+
+  attachSelection();
+}
+
+/**
+ * Sélection multi-mots : appui long pour ancrer, glissement pour étendre,
+ * relâchement pour ouvrir la fiche. Un simple toucher reste un toucher —
+ * le geste ne se déclenche qu'après 380 ms sans mouvement, pour ne pas
+ * confisquer le défilement.
+ *
+ * N'appelle pas openWord() directement : émet un événement que app.js
+ * intercepte. Sans ça, library.js et word-sheet.js s'importeraient
+ * mutuellement (word-sheet.js importe déjà viewReader).
+ */
+function attachSelection() {
+  const reader = $('#reader');
+  if (!reader) return;
+
+  let anchor = null, focus = null, timer = null, active = false;
+  let startX = 0, startY = 0;
+
+  const idxOf = (el) => {
+    const node = el?.closest?.('[data-i]');
+    return node ? +node.dataset.i : null;
+  };
+
+  const paint = () => {
+    const lo = Math.min(anchor, focus), hi = Math.max(anchor, focus);
+    for (const s of reader.querySelectorAll('[data-i]')) {
+      const i = +s.dataset.i;
+      s.classList.toggle('is-sel', i >= lo && i <= hi);
+    }
+  };
+
+  const clearPaint = () => {
+    for (const s of reader.querySelectorAll('.is-sel')) s.classList.remove('is-sel');
+  };
+
+  const stop = () => {
+    clearTimeout(timer); timer = null;
+    active = false;
+    reader.classList.remove('is-selecting');
+    clearPaint();
+    anchor = focus = null;
+  };
+
+  reader.addEventListener('pointerdown', (e) => {
+    const i = idxOf(e.target);
+    if (i === null) return;
+    startX = e.clientX; startY = e.clientY;
+    anchor = focus = i;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      active = true;
+      reader.classList.add('is-selecting');
+      paint();
+      navigator.vibrate?.(12);
+    }, 380);
+  });
+
+  reader.addEventListener('pointermove', (e) => {
+    if (!active) {
+      // Un doigt qui bouge avant l'appui long = un défilement, pas une sélection.
+      if (timer && (Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10)) {
+        clearTimeout(timer); timer = null;
+      }
+      return;
+    }
+    e.preventDefault();
+    const i = idxOf(document.elementFromPoint(e.clientX, e.clientY));
+    if (i !== null && i !== focus) { focus = i; paint(); }
+  });
+
+  reader.addEventListener('pointerup', () => {
+    clearTimeout(timer); timer = null;
+    if (!active) { anchor = focus = null; return; }
+    let lo = Math.min(anchor, focus), hi = Math.max(anchor, focus);
+    stop();
+
+    const toks = state.readerTokens, offs = state.readerAt;
+    while (lo <= hi && !toks[lo].w) lo++;   // rogne la ponctuation aux extrémités
+    while (hi >= lo && !toks[hi].w) hi--;
+    if (hi < lo) return;
+
+    const text = state.text.content.slice(offs[lo], offs[hi] + toks[hi].t.length);
+    // Empêche le clic de fin de geste de rouvrir le mot sous le doigt.
+    state.suppressWordClick = true;
+    setTimeout(() => { state.suppressWordClick = false; }, 400);
+    reader.dispatchEvent(new CustomEvent('reader:select', {
+      bubbles: true,
+      detail: { text, at: offs[lo] },
+    }));
+  });
+
+  reader.addEventListener('pointercancel', stop);
+  reader.addEventListener('contextmenu', (e) => { if (active) e.preventDefault(); });
 }

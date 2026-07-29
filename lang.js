@@ -1,0 +1,132 @@
+/* ==========================================================
+   lang.js — découpage du texte, lemmatisation hors ligne,
+   synthèse vocale native.
+   ========================================================== */
+
+export const LANGS = {
+  fr: { name: 'Français',  bcp47: 'fr-FR' },
+  ru: { name: 'Русский',   bcp47: 'ru-RU' },
+  uk: { name: 'Українська', bcp47: 'uk-UA' },
+};
+
+const COMBINING_ACUTE = /[\u0300-\u036f]/g;
+
+/**
+ * Retire les accents toniques didactiques (за́мок → замок).
+ * Indispensable avant tout envoi au moteur TTS et avant toute
+ * recherche dans le dictionnaire : le texte les affiche, la
+ * machine ne doit jamais les voir.
+ */
+export function stripStress(s) {
+  return s.normalize('NFD').replace(COMBINING_ACUTE, '').normalize('NFC');
+}
+
+/** Forme canonique pour la recherche : sans accent tonique, minuscule, ё→е. */
+export function normalize(word, lang) {
+  let w = stripStress(word).toLowerCase().replace(/[’ʼ`]/g, "'");
+  if (lang === 'ru') w = w.replace(/ё/g, 'е');
+  return w;
+}
+
+const TOKEN_RE = /([\p{L}\p{M}][\p{L}\p{M}'’ʼ\u2011-]*)|([^\p{L}\p{M}]+)/gu;
+
+/**
+ * Découpe un texte brut en jetons : mots cliquables et séparateurs.
+ * @returns {{t:string, w:boolean}[]}
+ */
+export function tokenize(text) {
+  const out = [];
+  for (const m of text.matchAll(TOKEN_RE)) {
+    if (m[1] !== undefined) out.push({ t: m[1], w: true });
+    else out.push({ t: m[2], w: false });
+  }
+  return out;
+}
+
+/** Découpe en paragraphes puis en jetons. */
+export function tokenizeParagraphs(text) {
+  return text.split(/\n{1,}/).filter(p => p.trim()).map(tokenize);
+}
+
+const SENT_END = /[.!?…。！？]+["»”')\]]*\s+/g;
+
+/** Retrouve la phrase complète contenant l'index `pos` du texte brut. */
+export function sentenceAt(text, pos) {
+  let start = 0;
+  for (const m of text.matchAll(SENT_END)) {
+    const end = m.index + m[0].length;
+    if (end > pos) return text.slice(start, m.index + m[0].trimEnd().length).trim();
+    start = end;
+  }
+  return text.slice(start).trim();
+}
+
+/* ---------------- Dictionnaire hors ligne ---------------- */
+/*
+   Format attendu de /data/dict-<lang>.json :
+   {
+     "lang": "ru",
+     "source": "...",
+     "lemmas": { "собака": { "t": "chien", "g": "n. f." } },
+     "forms":  { "собакою": "собака", "собаки": "собака" }
+   }
+   `forms` est la table forme fléchie → lemme. C'est elle qui
+   pèse : plafonner aux lemmes les plus fréquents.
+*/
+const cache = new Map();
+
+export async function loadDict(lang) {
+  if (cache.has(lang)) return cache.get(lang);
+  const p = fetch(`data/dict-${lang}.json`)
+    .then(r => (r.ok ? r.json() : { lemmas: {}, forms: {} }))
+    .catch(() => ({ lemmas: {}, forms: {} }));
+  cache.set(lang, p);
+  return p;
+}
+
+/**
+ * Cherche un mot : forme fléchie → lemme → définition.
+ * @returns {{lemma:string, translation:string|null, grammar:string|null, found:boolean}}
+ */
+export async function lookup(word, lang) {
+  const key = normalize(word, lang);
+  const dict = await loadDict(lang);
+  const lemma = dict.forms?.[key] || (dict.lemmas?.[key] ? key : null);
+  if (!lemma) return { lemma: key, translation: null, grammar: null, found: false };
+  const entry = dict.lemmas?.[lemma] || {};
+  return {
+    lemma,
+    translation: entry.t || null,
+    grammar: entry.g || null,
+    found: !!entry.t,
+  };
+}
+
+/* ---------------- Synthèse vocale ---------------- */
+
+let voices = [];
+function refreshVoices() { voices = speechSynthesis.getVoices() || []; }
+if ('speechSynthesis' in window) {
+  refreshVoices();
+  speechSynthesis.onvoiceschanged = refreshVoices;
+}
+
+export function voiceAvailable(lang) {
+  const tag = LANGS[lang]?.bcp47 || lang;
+  return voices.some(v => v.lang.replace('_', '-').toLowerCase().startsWith(tag.slice(0, 2)));
+}
+
+/** Prononce un texte dans la langue cible, accents toniques retirés. */
+export function speak(text, lang, rate = 0.85) {
+  if (!('speechSynthesis' in window)) return false;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(stripStress(text));
+  const tag = LANGS[lang]?.bcp47 || lang;
+  u.lang = tag;
+  u.rate = rate;
+  const v = voices.find(v => v.lang.replace('_', '-').toLowerCase() === tag.toLowerCase())
+         || voices.find(v => v.lang.toLowerCase().startsWith(lang));
+  if (v) u.voice = v;
+  speechSynthesis.speak(u);
+  return true;
+}

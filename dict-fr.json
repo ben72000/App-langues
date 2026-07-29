@@ -1,0 +1,34 @@
+{
+ "lang": "fr",
+ "source": "Échantillon de démonstration.",
+ "lemmas": {
+  "chien": {
+   "t": "собака",
+   "g": "nom, masculin"
+  },
+  "ville": {
+   "t": "город / місто",
+   "g": "nom, féminin"
+  },
+  "lire": {
+   "t": "читать / читати",
+   "g": "verbe, 3e groupe"
+  },
+  "livre": {
+   "t": "книга",
+   "g": "nom, masculin"
+  },
+  "travail": {
+   "t": "работа / робота",
+   "g": "nom, masculin"
+  }
+ },
+ "forms": {
+  "chiens": "chien",
+  "villes": "ville",
+  "lis": "lire",
+  "lit": "lire",
+  "lisent": "lire",
+  "livres": "livre"
+ }
+}

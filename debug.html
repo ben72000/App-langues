@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagnostic</title>
+<style>
+  body { background:#0E1620; color:#ECF1F5; font-family:system-ui; padding:16px; font-size:13px; line-height:1.55; }
+  .log { margin:5px 0; padding:9px 11px; border-radius:8px; font-family:ui-monospace,monospace; word-break:break-word; white-space:pre-wrap; }
+  .ok { background:#15301f; color:#4ECB8F; }
+  .err { background:#3a1a1a; color:#ff9b8c; border:1px solid #7a3a32; }
+  .info { background:#182636; color:#F2B441; }
+  h1 { font-size:20px; }
+</style>
+</head>
+<body>
+<h1>Diagnostic Ударе́ние</h1>
+<div id="log"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+function add(msg, type = 'info') {
+  const el = document.createElement('div');
+  el.className = 'log ' + type;
+  el.textContent = msg;
+  $('#log').appendChild(el);
+}
+
+// Récupère le fichier en brut et dit ce qui a réellement été reçu :
+// du JS, ou une page d'erreur HTML déguisée en 200/404.
+async function probe(path) {
+  try {
+    const res = await fetch(path, { cache: 'no-store' });
+    const type = res.headers.get('content-type') || '(aucun)';
+    const text = await res.text();
+    const looksHtml = /^\s*<!doctype html|^\s*<html/i.test(text);
+    if (!res.ok) {
+      add(`❌ ${path} → HTTP ${res.status}`, 'err');
+      return false;
+    }
+    if (looksHtml) {
+      add(`❌ ${path} → répond 200 mais renvoie du HTML, pas du JS (page d'erreur GitHub Pages ?)`, 'err');
+      add(`   content-type: ${type}`, 'err');
+      return false;
+    }
+    add(`✓ ${path} → ${text.length} caractères reçus, type: ${type}`, 'ok');
+    return true;
+  } catch (e) {
+    add(`❌ ${path} → échec réseau : ${e.message}`, 'err');
+    return false;
+  }
+}
+
+async function tryImport(path) {
+  try {
+    await import(path);
+    add(`✓ import('${path}') a réussi`, 'ok');
+    return true;
+  } catch (e) {
+    add(`❌ import('${path}') a échoué`, 'err');
+    add(`   ${e.name}: ${e.message}`, 'err');
+    return false;
+  }
+}
+
+(async function () {
+  add('Où sommes-nous : ' + location.href);
+  add('IndexedDB : ' + (window.indexedDB ? 'disponible' : 'ABSENTE'), window.indexedDB ? 'ok' : 'err');
+
+  add('— Vérification brute des fichiers —');
+  const files = [
+    './js/db.js', './js/fsrs.js', './js/lang.js', './js/io.js', './js/app.js',
+    './data/dict-ru.json', './data/dict-uk.json', './data/dict-fr.json',
+  ];
+  for (const f of files) await probe(f);
+
+  add('— Test d\'import réel (module par module) —');
+  await tryImport('./js/db.js');
+  await tryImport('./js/fsrs.js');
+  await tryImport('./js/lang.js');
+  await tryImport('./js/io.js');
+
+  add('— Fin —');
+  add('Envoie une capture de tout ce qui est en rouge (❌).', 'info');
+})();
+</script>
+</body>
+</html>

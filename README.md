@@ -16,6 +16,8 @@ index.html            coquille : structure de la page, rien d'autre
 style.css             direction visuelle
 sw.js                 service worker (cache hors ligne)
 app.webmanifest       installation sur l'écran d'accueil
+build.py              génère dist/index.html (fichier unique déployable)
+dist/index.html       PRODUIT GÉNÉRÉ — ne jamais éditer à la main
 
 js/
   state.js            état partagé + utilitaires DOM — AUCUNE dépendance
@@ -98,17 +100,40 @@ python3 -m http.server 8080
 
 ## Déployer
 
-Le dépôt se publie tel quel sur GitHub Pages (**Settings → Pages → main / root**).
-Aucune étape de compilation : ce que tu vois est ce qui tourne.
+Deux façons, selon les contraintes du moment.
 
-**Depuis un iPhone**, l'envoi de plusieurs dossiers d'un coup via Safari est peu
-fiable (les sous-dossiers sont aplatis). Deux options :
-- créer les fichiers un par un sur github.com (**Add file → Create new file**),
-  en tapant le chemin complet — écrire `js/views/gate.js` dans le champ du nom
-  crée automatiquement les dossiers ;
-- ou passer par un ordinateur / une app Git le temps du premier envoi, puis
-  éditer fichier par fichier ensuite (ce qui est justement plus simple avec
-  cette architecture qu'avec un fichier unique de 2 000 lignes).
+### A. Fichier unique (déploiement depuis un iPhone)
+
+```bash
+python3 build.py      # produit dist/index.html
+```
+
+`dist/index.html` est autonome : HTML, CSS, modules et dictionnaires réunis,
+aucun fichier à côté. Il se colle en une fois dans `index.html` sur github.com.
+C'est la voie à prendre quand on ne dispose que d'un téléphone — Safari aplatit
+les sous-dossiers au glisser-déposer, donc envoyer `js/` par ce biais échoue
+silencieusement (l'app s'ouvre sur un écran vide, tous les modules en 404).
+
+**`dist/` est un produit, pas une source.** Ne jamais l'éditer à la main : il
+est écrasé au prochain `build.py`. Toute correction se fait dans `js/`.
+
+### B. Dépôt modulaire (déploiement normal)
+
+Publier le dossier tel quel sur GitHub Pages (**Settings → Pages → main / root**).
+Aucune compilation : ce que tu vois est ce qui tourne, et une correction ne
+touche qu'un fichier de 80 lignes. C'est la meilleure option dès qu'un
+ordinateur ou une app Git est disponible, même ponctuellement.
+
+Pour créer l'arborescence à la main sur github.com : **Add file → Create new
+file**, puis taper le chemin complet dans le champ du nom — écrire
+`js/views/gate.js` crée les dossiers automatiquement.
+
+### Le générateur
+
+`build.py` résout les dépendances entre modules, les ordonne, réécrit les
+`import`/`export` et embarque les dictionnaires. Il **s'arrête avec une erreur
+explicite** en cas de dépendance circulaire ou si `loadDict()` devient
+introuvable — mieux vaut un échec bruyant qu'un fichier silencieusement cassé.
 
 ---
 

@@ -224,6 +224,13 @@ textarea{ resize:vertical; font-family:var(--read); line-height:1.6; }
 .is-sel{ background:var(--stress); color:#141B14; border-radius:2px; }
 .is-sel::after{ color:#141B14 !important; }
 .reader__size{ display:flex; gap:6px; }
+/* Lecture suivie : le mot prononcé est surligné. */
+.w.is-reading{
+  background:rgba(242,180,65,.30); color:var(--text);
+  box-shadow:0 0 0 2px rgba(242,180,65,.30); border-radius:4px;
+  transition:background .12s;
+}
+.reader__text.is-listening .w{ cursor:pointer; }
 .reader__audio{ display:flex; align-items:center; gap:10px; margin:-4px 0 12px; }
 .reader__audio #listen-btn{ flex:1; }
 .seg--sm button{ min-height:36px; padding:0 12px; font-size:13.5px; flex:0 0 auto; }
@@ -699,7 +706,7 @@ function voiceAvailable(lang) {
 // la fin naturelle du texte.
 let speakToken = 0;
 
-/** Prononce un texte dans la langue cible, accents toniques retirés. */
+/** Prononce un texte dans la langue cible, accents toniques retirés. Renvoie l'énoncé, ou false. */
 function speak(text, lang, rate = 0.85) {
   if (!('speechSynthesis' in window)) return false;
   speakToken++;
@@ -712,7 +719,7 @@ function speak(text, lang, rate = 0.85) {
          || voices.find(v => v.lang.toLowerCase().startsWith(lang));
   if (v) u.voice = v;
   speechSynthesis.speak(u);
-  return true;
+  return u; // l'énoncé lui-même : l'appelant peut suivre ses événements (boundary, end)
 }
 
 /**
@@ -861,7 +868,7 @@ __m['tts.js'] = (function () {
    d'iOS — pas aux voix « Améliorées »/« Premium » téléchargées
    dans les Réglages. D'où le recours à Azure.
    ========================================================== */
-const { LANGS, stripStress, speak: sysSpeak, speakText: sysSpeakText, stopSpeaking: sysStop } = __m['lang.js'];
+const { LANGS, stripStress, speak: sysSpeak, stopSpeaking: sysStop } = __m['lang.js'];
 const { state, toast } = __m['state.js'];
 /** Voix neuronales proposées, par langue cible. La première est celle par défaut. */
 const AZURE_VOICES = {
@@ -894,6 +901,8 @@ player.setAttribute('playsinline', '');
 let unlockP = Promise.resolve();
 let sysUnlocked = false;
 let endWaiter = null;    // libère la file de lecture quand on arrête
+let activeEnd = null;    // fin de la lecture suivie en cours (bouton, surlignage), appelée à l'arrêt
+let ticker = null;       // suivi de la position de lecture
 let token = 0;           // toute nouvelle lecture ou tout arrêt invalide la précédente
 let currentUrl = null;
 const memory = new Map(); // repli si Cache Storage est indisponible
@@ -927,16 +936,14 @@ function setSlow(slow) {
 const escXml = (s) => s.replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
 
 function ssml(text, voice, lang) {
-  // Une pause nette entre les paragraphes, le reste est géré par la ponctuation.
-  const body = stripStress(text).split(/\n{2,}/).map(p => escXml(p.trim())).filter(Boolean)
-    .join('<break time="600ms"/>');
+  const body = escXml(stripStress(text).replace(/\s+/g, ' ').trim());
   const tag = LANGS[lang]?.bcp47 || 'ru-RU';
   return '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="' + tag + '">'
     + '<voice name="' + voice + '">' + body + '</voice></speak>';
 }
 
 async function cacheKey(voice, text) {
-  const raw = voice + '|' + stripStress(text);
+  const raw = voice + '|' + stripStress(text).replace(/\s+/g, ' ').trim();
   if (crypto?.subtle) {
     const buf = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(raw));
     return 'https://tts.cache/' + [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -944,31 +951,89 @@ async function cacheKey(voice, text) {
   return 'https://tts.cache/' + encodeURIComponent(raw).slice(0, 1500);
 }
 
+/** Cache : l'audio sous `key`, les instants des mots (s'ils sont connus) sous `key + '-w'`. */
 async function fromCache(key) {
   if (memory.has(key)) return memory.get(key);
   try {
-    const hit = await (await caches.open(CACHE)).match(key);
-    return hit ? await hit.blob() : null;
+    const c = await caches.open(CACHE);
+    const hit = await c.match(key);
+    if (!hit) return null;
+    const w = await c.match(key + '-w');
+    const clip = { blob: await hit.blob(), words: w ? await w.json() : null };
+    memory.set(key, clip);
+    return clip;
   } catch { return null; }
 }
 
-async function toCache(key, blob) {
-  memory.set(key, blob);
-  try { await (await caches.open(CACHE)).put(key, new Response(blob, { headers: { 'Content-Type': 'audio/mpeg' } })); }
-  catch { /* stockage plein ou indisponible : le cache mémoire suffit pour la session */ }
+async function toCache(key, clip) {
+  memory.set(key, clip);
+  try {
+    const c = await caches.open(CACHE);
+    await c.put(key, new Response(clip.blob, { headers: { 'Content-Type': 'audio/mpeg' } }));
+    if (clip.words?.length) await c.put(key + '-w', new Response(JSON.stringify(clip.words), { headers: { 'Content-Type': 'application/json' } }));
+  } catch { /* stockage plein ou indisponible : le cache mémoire suffit pour la session */ }
 }
 
 class AzureError extends Error {}
 
-async function synthesize(text) {
-  const u = state.user;
-  const voice = azureVoice(u);
-  const key = await cacheKey(voice, text);
-  const hit = await fromCache(key);
-  if (hit) return hit;
-  if (!azureConfigured(u)) return null;
-  if (navigator.onLine === false) return null;
+/* --- Kit officiel Microsoft : seul moyen d'obtenir l'instant exact de chaque mot.
+   Chargé à la demande, une seule fois. S'il est inaccessible ou échoue, on
+   passe par l'appel REST simple et les instants des mots sont estimés. --- */
+const SDK_URLS = [
+  'https://cdn.jsdelivr.net/npm/microsoft-cognitiveservices-speech-sdk@1/distrib/browser/microsoft.cognitiveservices.speech.sdk.bundle-min.js',
+  'https://unpkg.com/microsoft-cognitiveservices-speech-sdk@1/distrib/browser/microsoft.cognitiveservices.speech.sdk.bundle-min.js',
+];
+let sdkP = null;
+let sdkFailures = 0;
 
+function loadSdk() {
+  if (window.SpeechSDK) return Promise.resolve(window.SpeechSDK);
+  if (!sdkP) {
+    sdkP = (async () => {
+      for (const url of SDK_URLS) {
+        try {
+          await new Promise((resolve, reject) => {
+            const el = document.createElement('script');
+            el.src = url; el.async = true;
+            el.onload = resolve; el.onerror = reject;
+            document.head.appendChild(el);
+          });
+          if (window.SpeechSDK) return window.SpeechSDK;
+        } catch { /* adresse suivante */ }
+      }
+      throw new Error('Kit Azure introuvable');
+    })();
+    sdkP.catch(() => { sdkP = null; });
+  }
+  return sdkP;
+}
+
+async function synthSdk(text, u, voice) {
+  const SDK = await loadSdk();
+  const cfg = SDK.SpeechConfig.fromSubscription(u.azureKey.trim(), cleanRegion(u.azureRegion));
+  cfg.speechSynthesisVoiceName = voice;
+  cfg.speechSynthesisOutputFormat = SDK.SpeechSynthesisOutputFormat.Audio24Khz48KBitRateMonoMp3;
+  try { cfg.setProperty(SDK.PropertyId.SpeechServiceResponse_RequestWordBoundary, 'true'); } catch { /* ancienne version */ }
+  const synth = new SDK.SpeechSynthesizer(cfg, null); // null : on récupère l'audio sans le jouer
+  const words = [];
+  synth.wordBoundary = (_s, e) => {
+    if (/\p{L}/u.test(e.text || '')) words.push({ ms: Math.round(e.audioOffset / 10000), text: e.text });
+  };
+  return new Promise((resolve, reject) => {
+    const close = () => { try { synth.close(); } catch { /* déjà fermé */ } };
+    const timer = setTimeout(() => { close(); reject(new Error('délai dépassé')); }, 15000);
+    synth.speakSsmlAsync(ssml(text, voice, u.target), (r) => {
+      clearTimeout(timer); close();
+      if (r.reason === SDK.ResultReason.SynthesizingAudioCompleted && r.audioData?.byteLength) {
+        // Un bug connu renvoie parfois des instants tous à zéro : on les ignore alors.
+        const usable = words.length > 1 && words.some(w => w.ms > 0);
+        resolve({ blob: new Blob([r.audioData], { type: 'audio/mpeg' }), words: usable ? words : null });
+      } else reject(new Error(r.errorDetails || 'synthèse annulée'));
+    }, (err) => { clearTimeout(timer); close(); reject(new Error(String(err))); });
+  });
+}
+
+async function synthRest(text, u, voice) {
   let r;
   try {
     r = await fetch('https://' + cleanRegion(u.azureRegion) + '.tts.speech.microsoft.com/cognitiveservices/v1', {
@@ -988,17 +1053,42 @@ async function synthesize(text) {
   if (!r.ok) throw new AzureError('Azure a répondu ' + r.status + ' — voix du téléphone utilisée.');
   const blob = await r.blob();
   if (!blob.size) throw new AzureError('Azure a renvoyé un audio vide — voix du téléphone utilisée.');
-  await toCache(key, blob);
-  return blob;
+  return { blob, words: null };
 }
+
+/**
+ * Audio Azure d'un texte, depuis le cache si possible.
+ * @param {boolean} withWords  essayer d'obtenir l'instant exact de chaque mot (lecture suivie)
+ * @returns {Promise<{blob: Blob, words: {ms:number, text:string}[]|null}|null>} null si Azure n'est pas utilisable
+ */
+async function synthesize(text, withWords = false) {
+  const u = state.user;
+  const voice = azureVoice(u);
+  const key = await cacheKey(voice, text);
+  const hit = await fromCache(key);
+  if (hit && (hit.words || !withWords || !navigator.onLine || sdkFailures >= 2)) return hit;
+  if (!azureConfigured(u) || navigator.onLine === false) return hit || null;
+
+  let clip = null;
+  if (withWords && sdkFailures < 2) {
+    try { clip = await synthSdk(text, u, voice); sdkFailures = 0; }
+    catch (e) { sdkFailures++; console.warn('Kit Azure :', e); }
+  }
+  if (!clip) clip = hit || await synthRest(text, u, voice);
+  await toCache(key, clip);
+  return clip;
+}
+
+/* ---------------- Lecteur audio ---------------- */
 
 class NeedTap extends Error {}
 
 /**
- * Joue un audio sur le lecteur et attend sa fin. Se résout aussi si la
- * lecture est arrêtée (stop()), pour ne jamais laisser une file bloquée.
+ * Joue un audio à partir de `fromMs` et attend sa fin. `onTime(ms)` est appelé
+ * régulièrement avec la position (en temps de l'audio, donc juste même ralenti).
+ * Se résout aussi à l'arrêt (stop()), pour ne jamais laisser une file bloquée.
  */
-async function playAndWait(blob, mine) {
+async function playAndWait(blob, mine, { fromMs = 0, onTime } = {}) {
   if (mine !== token) return;
   await unlockP; // le silence joué pendant le geste doit avoir vraiment démarré
   if (mine !== token) return;
@@ -1011,6 +1101,14 @@ async function playAndWait(blob, mine) {
     player.onended = resolve;
     endWaiter = resolve;
   });
+  if (fromMs > 0) {
+    await new Promise(r => {
+      if (player.readyState >= 1) return r();
+      player.addEventListener('loadedmetadata', r, { once: true });
+      setTimeout(r, 1500);
+    });
+    try { player.currentTime = fromMs / 1000; } catch { /* pas encore possible : on part du début */ }
+  }
   try {
     await player.play();
   } catch (e) {
@@ -1019,16 +1117,28 @@ async function playAndWait(blob, mine) {
   }
   // Certains navigateurs remettent la vitesse à 1 au chargement.
   player.playbackRate = isSlow() ? SLOW_PLAYBACK : 1;
+  clearInterval(ticker);
+  if (onTime) ticker = setInterval(() => { if (mine === token) onTime(player.currentTime * 1000); }, 60);
   await ended;
+  clearInterval(ticker);
+}
+
+/** Attend que la durée de l'audio chargé soit connue (pour estimer les instants des mots). */
+function durationMs() {
+  return new Promise(r => {
+    const done = () => r(isFinite(player.duration) ? player.duration * 1000 : 0);
+    if (player.readyState >= 1) return done();
+    player.addEventListener('loadedmetadata', done, { once: true });
+    setTimeout(done, 1500);
+  });
 }
 
 /**
  * À appeler de façon synchrone dans le geste (clic), AVANT tout await.
  * iOS n'autorise le son qu'en réponse directe à un toucher : on lance
  * aussitôt un silence en boucle sur le lecteur, qui reste ainsi « actif »
- * pendant que l'audio Azure se télécharge (parfois plusieurs secondes
- * pour un texte entier), puis on remplace la source par la vraie voix.
- * Même chose pour la voix du téléphone, débloquée par un énoncé muet.
+ * pendant que l'audio Azure se télécharge, puis on remplace la source par
+ * la vraie voix. Même chose pour la voix du téléphone, avec un énoncé muet.
  */
 function unlock() {
   try {
@@ -1050,85 +1160,222 @@ function unlock() {
   }
 }
 
-/** Découpe un texte entier en paragraphes : le premier arrive vite, les suivants se préparent pendant l'écoute. */
-function chunks(text) {
-  const paras = text.split(/\n{2,}/).map(p => p.trim()).filter(p => /\p{L}/u.test(p));
-  return paras.length ? paras : [text];
+/* ---------------- Instants des mots ---------------- */
+
+const bare = (s) => stripStress(s).toLowerCase().replace(/ё/g, 'е');
+
+/**
+ * Associe les mots annoncés par Azure aux mots du texte, dans l'ordre.
+ * Tolère les écarts (nombres lus en toutes lettres, mots composés découpés).
+ * Les mots non retrouvés reçoivent un instant interpolé.
+ * @returns {number[]} instant (ms) de chaque mot du paragraphe
+ */
+function alignWords(words, boundaries) {
+  const times = new Array(words.length).fill(null);
+  let j = 0;
+  for (const b of boundaries) {
+    const bn = bare(b.text);
+    let hit = -1;
+    // Suite d'un mot composé déjà repéré (по-ру́сски découpé en « по » + « русски »).
+    if (j > 0 && words[j - 1].norm.includes('-') && words[j - 1].norm.split('-').slice(1).includes(bn)) continue;
+    for (let k = j; k < Math.min(words.length, j + 5); k++) {
+      const wn = words[k].norm;
+      if (wn === bn || wn.split('-')[0] === bn || wn.replace(/-/g, '') === bn.replace(/-/g, '')) { hit = k; break; }
+    }
+    if (hit < 0) continue;
+    if (times[hit] === null) times[hit] = b.ms;
+    j = hit + 1;
+  }
+  return fillGaps(times);
+}
+
+function fillGaps(times) {
+  const n = times.length;
+  for (let k = 0; k < n; k++) {
+    if (times[k] !== null) continue;
+    let a = k - 1; while (a >= 0 && times[a] === null) a--;
+    let b = k + 1; while (b < n && times[b] === null) b++;
+    const ta = a >= 0 ? times[a] : 0;
+    const tb = b < n ? times[b] : ta + 400 * (b - a);
+    times[k] = Math.round(ta + (tb - ta) * (k - a) / (b - a));
+  }
+  return times;
+}
+
+/** Sans instants fournis : répartition selon la longueur des mots et les pauses de ponctuation. */
+function estimateWords(text, words, totalMs) {
+  const weights = words.map((w, k) => {
+    const end = k + 1 < words.length ? words[k + 1].at : text.length;
+    const gap = text.slice(w.at + w.len, end);
+    let pause = 0;
+    if (/[.!?…]/.test(gap)) pause = 9; else if (/[,;:—–-]/.test(gap)) pause = 4;
+    return w.len + 2 + pause;
+  });
+  const lead = 120, tail = 350;
+  const total = weights.reduce((a, b) => a + b, 0) || 1;
+  const usable = Math.max(0, totalMs - lead - tail);
+  let acc = 0;
+  return weights.map(w => { const t = lead + usable * acc / total; acc += w; return Math.round(t); });
 }
 
 /* ---------------- API publique ---------------- */
 
 /**
- * Lit un mot, une phrase ou un texte entier.
+ * Lit un mot ou une phrase (fiche mot, questions, test de la voix).
  * Doit être appelé directement dans le gestionnaire de clic (voir unlock()).
- * @param {string} text
- * @param {{ long?: boolean, onStart?: () => void, onEnd?: () => void }} [opts]
- *   long    : texte entier, lu paragraphe par paragraphe
- *   onStart : le son commence (pour passer le bouton de « Chargement… » à « Arrêter »)
- *   onEnd   : la lecture est finie ou a échoué (pas appelé en cas d'arrêt volontaire)
  */
-function say(text, { long = false, onStart, onEnd } = {}) {
+function say(text) {
   const u = state.user;
   if (!u || !text) return;
   stop();
   const mine = token;
-  const lang = u.target;
-  const done = () => { if (mine === token) onEnd?.(); };
-
-  const fallback = (rest) => {
+  const fallback = () => {
     if (mine !== token) return;
     try { player.pause(); } catch { /* rien */ }
-    const rate = isSlow() ? SYS_RATE.slow : SYS_RATE.normal;
-    const ok = long ? sysSpeakText(rest, lang, rate, done) : sysSpeak(rest, lang, rate);
-    if (!ok) { toast('Aucune voix disponible sur cet appareil.'); done(); return; }
-    onStart?.();
-    if (!long) done();
+    if (!sysSpeak(text, u.target, isSlow() ? SYS_RATE.slow : SYS_RATE.normal)) toast('Aucune voix disponible sur cet appareil.');
+  };
+  unlock();
+  if (!azureConfigured(u)) { fallback(); return; }
+  (async () => {
+    let clip;
+    try { clip = await synthesize(text); }
+    catch (e) { if (mine === token && e instanceof AzureError) toast(e.message, 4500); return fallback(); }
+    if (mine !== token) return;
+    if (!clip) return fallback();
+    try { await playAndWait(clip.blob, mine); }
+    catch (e) {
+      if (mine !== token) return;
+      if (e instanceof NeedTap) toast('Audio prêt — touche encore une fois pour écouter.', 4000);
+      else fallback();
+    }
+  })();
+}
+
+/**
+ * Lecture suivie d'un texte : signale chaque mot au moment où il est prononcé.
+ * Doit être appelée directement dans le gestionnaire de clic (voir unlock()).
+ *
+ * @param {{ text: string, words: { i:number, norm:string, at:number, len:number }[] }[]} parts
+ *   Les paragraphes du texte. Pour chaque mot : i = identifiant (repère dans la page),
+ *   norm = forme normalisée, at/len = position dans le paragraphe (accents compris).
+ * @param {{ from?: number, onStart?: () => void, onWord?: (i:number) => void, onEnd?: () => void }} opts
+ *   from    : identifiant du mot où commencer (pour reprendre au mot touché)
+ *   onStart : le son commence
+ *   onWord  : nouveau mot en cours
+ *   onEnd   : la lecture s'arrête, pour quelque raison que ce soit (fin, arrêt, erreur)
+ */
+function readAlong(parts, { from = null, onStart, onWord, onEnd } = {}) {
+  const u = state.user;
+  if (!u || !parts.length) return;
+  stop();
+  const mine = token;
+  let ended = false;
+  const finish = () => { if (ended) return; ended = true; if (activeEnd === finish) activeEnd = null; onEnd?.(); };
+  activeEnd = finish;
+
+  // Point de départ : paragraphe et mot.
+  let p0 = 0, w0 = 0;
+  if (from !== null) {
+    parts.forEach((p, pi) => { const k = p.words.findIndex(w => w.i === from); if (k >= 0) { p0 = pi; w0 = k; } });
+  }
+  let lastWord = null;
+  const emit = (i) => { if (i !== lastWord && mine === token) { lastWord = i; onWord?.(i); } };
+  const follow = (times, words) => (ms) => {
+    let k = 0;
+    while (k + 1 < times.length && times[k + 1] <= ms + 60) k++;
+    emit(words[k].i);
   };
 
   unlock();
-  if (!azureConfigured(u)) { fallback(text); return; }
 
-  const parts = long ? chunks(text) : [text];
+  /* Voix du téléphone : instants fournis par le navigateur (événement « boundary »). */
+  const systemFrom = (pi, wi) => {
+    if (mine !== token) return;
+    try { player.pause(); } catch { /* rien */ }
+    const rate = isSlow() ? SYS_RATE.slow : SYS_RATE.normal;
+    const run = (pi, wi) => {
+      if (mine !== token) return;
+      if (pi >= parts.length) return finish();
+      const p = parts[pi];
+      if (!p.words.length) return run(pi + 1, 0);
+      // Positions des mots dans le texte sans accents (ce que lit la voix).
+      const plainAt = p.words.map(w => stripStress(p.text.slice(0, w.at)).length);
+      const base = plainAt[wi];
+      const plain = stripStress(p.text).slice(base);
+      const utt = sysSpeak(plain, u.target, rate);
+      if (!utt) { toast('Aucune voix disponible sur cet appareil.'); return finish(); }
+      emit(p.words[wi].i);
+      utt.onboundary = (e) => {
+        const pos = base + (e.charIndex || 0);
+        let k = wi;
+        while (k + 1 < plainAt.length && plainAt[k + 1] <= pos) k++;
+        emit(p.words[k].i);
+      };
+      utt.onend = () => run(pi + 1, 0);
+    };
+    onStart?.();
+    run(pi, wi);
+  };
+
+  if (!azureConfigured(u)) { systemFrom(p0, w0); return; }
+
   (async () => {
-    let next = synthesize(parts[0]);
-    for (let i = 0; i < parts.length; i++) {
-      let blob;
-      try { blob = await next; }
+    let next = synthesize(parts[p0].text, true);
+    for (let pi = p0; pi < parts.length; pi++) {
+      const p = parts[pi];
+      let clip;
+      try { clip = await next; }
       catch (e) {
         if (mine !== token) return;
         if (e instanceof AzureError) toast(e.message, 4500);
-        return fallback(parts.slice(i).join('\n\n'));
+        return systemFrom(pi, pi === p0 ? w0 : 0);
       }
       if (mine !== token) return;
-      if (!blob) return fallback(parts.slice(i).join('\n\n'));
-      if (i + 1 < parts.length) { next = synthesize(parts[i + 1]); next.catch(() => {}); }
-      if (i === 0) onStart?.();
-      try { await playAndWait(blob, mine); }
-      catch (e) {
-        if (mine !== token) return;
-        if (e instanceof NeedTap) {
-          // L'audio est maintenant en cache : un nouveau toucher le lancera sans attente.
-          toast('Audio prêt — touche encore une fois pour écouter.', 4000);
-        } else {
-          toast('Lecture impossible (' + (e?.name || 'erreur') + ') — voix du téléphone utilisée.', 4500);
-          return fallback(parts.slice(i).join('\n\n'));
+      if (!clip) return systemFrom(pi, pi === p0 ? w0 : 0);
+      if (pi + 1 < parts.length) { next = synthesize(parts[pi + 1].text, true); next.catch(() => {}); }
+      if (!p.words.length) continue;
+
+      let times = clip.words ? alignWords(p.words, clip.words) : null;
+      const startWord = pi === p0 ? w0 : 0;
+      if (pi === p0) onStart?.();
+      try {
+        // Sans instants fournis, il faut la durée de l'audio : on la lit une fois l'audio chargé.
+        if (!times) {
+          await unlockP;
+          if (mine !== token) return;
+          if (currentUrl) URL.revokeObjectURL(currentUrl);
+          currentUrl = URL.createObjectURL(clip.blob);
+          player.loop = false;
+          player.src = currentUrl;
+          times = estimateWords(p.text, p.words, await durationMs());
         }
-        return done();
+        const fromMs = startWord > 0 ? Math.max(0, times[startWord] - 80) : 0;
+        emit(p.words[startWord].i);
+        await playAndWait(clip.blob, mine, { fromMs, onTime: follow(times, p.words) });
+      } catch (e) {
+        if (mine !== token) return;
+        if (e instanceof NeedTap) toast('Audio prêt — touche encore une fois pour écouter.', 4000);
+        else { toast('Lecture impossible (' + (e?.name || 'erreur') + ') — voix du téléphone utilisée.', 4500); return systemFrom(pi, startWord); }
+        return finish();
       }
       if (mine !== token) return;
     }
-    done();
+    finish();
   })();
 }
 
 function stop() {
   token++;
+  clearInterval(ticker);
   try { player.pause(); } catch { /* rien */ }
   player.onended = null;
   player.loop = false;
   endWaiter?.();
   endWaiter = null;
   sysStop();
+  const end = activeEnd;
+  activeEnd = null;
+  end?.();
 }
 
 /** Moteur réellement utilisé, pour l'afficher dans Profil. */
@@ -1139,7 +1386,7 @@ function engineLabel(u = state.user) {
   return name + ' · Microsoft Azure';
 }
 
-return { azureVoice, cleanRegion, azureConfigured, isSlow, setSlow, say, stop, engineLabel, AZURE_VOICES };
+return { azureVoice, cleanRegion, azureConfigured, isSlow, setSlow, say, readAlong, stop, engineLabel, AZURE_VOICES };
 })();
 
 /* ---------- session.js ---------- */
@@ -1428,15 +1675,16 @@ __m['views/reader-extras.js'] = (function () {
 /* ==========================================================
    views/reader-extras.js — tout ce qui s'affiche sous le texte
    dans le lecteur : traduction, notes de grammaire, questions
-   de compréhension, « j'ai fini ce texte », et la lecture à
-   voix haute du texte entier.
+   de compréhension, « j'ai fini ce texte », et la lecture suivie
+   du texte entier (mot surligné, reprise au mot touché).
 
    Séparé de library.js pour que le lecteur reste centré sur le
    texte et la sélection de mots. Ne connaît pas library.js :
    il travaille sur state.text et repeint seulement #extras.
    ========================================================== */
 const db = __m['db.js'];
-const { say, stop } = __m['tts.js'];
+const { readAlong, stop } = __m['tts.js'];
+const { normalize } = __m['lang.js'];
 const { catalogText } = __m['catalog.js'];
 const { state, $, esc, toast } = __m['state.js'];
 const { addXp } = __m['session.js'];
@@ -1546,22 +1794,87 @@ async function markRead() {
   await repaint();
 }
 
-/** Bouton ♪ du lecteur : lit tout le texte, ou s'arrête si une lecture est en cours. */
-function toggleListen() {
-  const btn = $('#listen-btn');
-  const reset = () => { state.listening = false; if (btn) btn.textContent = '♪ Écouter le texte'; };
-  if (state.listening) { stop(); reset(); return; }
-  if (!state.text) return;
-  state.listening = true;
-  if (btn) btn.textContent = '… Chargement';
-  say(state.text.content, {
-    long: true,
-    onStart: () => { const b = $('#listen-btn'); if (b && state.listening) b.textContent = '■ Arrêter'; },
-    onEnd: reset,
-  });
+/* ---------------- Lecture suivie ---------------- */
+
+/**
+ * Découpe le texte ouvert en paragraphes, avec pour chaque mot son repère
+ * dans la page (data-i du lecteur) et sa position dans le paragraphe.
+ * S'appuie sur les jetons calculés par le lecteur (state.readerTokens/readerAt).
+ */
+function readingParts() {
+  const t = state.text, toks = state.readerTokens, at = state.readerAt;
+  if (!t || !toks) return [];
+  const lang = state.user.target;
+  const parts = [];
+  const re = /\n{2,}/g;
+  let start = 0, m;
+  const ranges = [];
+  while ((m = re.exec(t.content))) { ranges.push([start, m.index]); start = m.index + m[0].length; }
+  ranges.push([start, t.content.length]);
+  for (const [a, b] of ranges) {
+    const words = [];
+    toks.forEach((tk, i) => {
+      if (tk.w && at[i] >= a && at[i] < b) words.push({ i, norm: normalize(tk.t, lang), at: at[i] - a, len: tk.t.length });
+    });
+    if (words.length) parts.push({ text: t.content.slice(a, b), words });
+  }
+  return parts;
 }
 
-return { renderExtras, answerQuiz, markRead, toggleListen };
+function markWord(i) {
+  const reader = $('#reader');
+  if (!reader) return;
+  reader.querySelector('.is-reading')?.classList.remove('is-reading');
+  const el = reader.querySelector(`[data-i="${i}"]`);
+  if (!el) return;
+  el.classList.add('is-reading');
+  // On ne fait défiler que si le mot sort de l'écran (barre d'onglets comprise).
+  const r = el.getBoundingClientRect();
+  if (r.top < 90 || r.bottom > window.innerHeight - 110) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
+function clearMark() {
+  $('#reader')?.querySelector('.is-reading')?.classList.remove('is-reading');
+}
+
+function setListenLabel(text) {
+  const b = $('#listen-btn');
+  if (b) b.textContent = text;
+}
+
+/**
+ * Lance la lecture suivie, depuis le début ou depuis le mot `from` (repère data-i).
+ * Appelée directement dans le gestionnaire de clic : obligatoire pour le son sur iOS.
+ */
+function readFrom(from = null) {
+  if (!state.text) return;
+  const parts = readingParts();
+  if (!parts.length) return;
+  const reader = $('#reader');
+  readAlong(parts, {
+    from,
+    onStart: () => { if (state.listening) setListenLabel('■ Arrêter'); },
+    onWord: markWord,
+    onEnd: () => {
+      state.listening = false;
+      setListenLabel('♪ Écouter le texte');
+      clearMark();
+      reader?.classList.remove('is-listening');
+    },
+  });
+  // Après readAlong : son stop() interne a pu signaler la fin de la lecture précédente.
+  state.listening = true;
+  reader?.classList.add('is-listening');
+  setListenLabel(from === null ? '… Chargement' : '■ Arrêter');
+}
+
+/** Bouton ♪ du lecteur : lit tout le texte, ou s'arrête si une lecture est en cours. */
+function toggleListen() {
+  if (state.listening) { stop(); return; }
+  readFrom(null);
+}
+
+return { renderExtras, answerQuiz, markRead, readFrom, toggleListen };
 })();
 
 /* ---------- views/library.js ---------- */
@@ -1757,8 +2070,8 @@ async function viewReader(id) {
         <button data-action="set-speed" data-speed="normal" aria-pressed="${!state.user.ttsSlow}">Normal</button>
       </div>
     </div>
-    <p class="sub reader__hint">Touche un mot. Appui long puis glisse pour enregistrer une expression entière.</p>
-    <div class="reader__text" id="reader" style="font-size:${state.readerSize}px">${html}</div>
+    <p class="sub reader__hint">Touche un mot. Appui long puis glisse pour enregistrer une expression entière. Pendant l'écoute, touche un mot pour reprendre la lecture à cet endroit.</p>
+    <div class="reader__text${state.listening ? ' is-listening' : ''}" id="reader" style="font-size:${state.readerSize}px">${html}</div>
     <div id="extras" class="extras">${renderExtras(t, c)}</div>`;
 
   attachSelection();
@@ -2991,7 +3304,7 @@ const { paintCard, grade } = __m['views/review.js'];
 const { importCsvFlow, runImport } = __m['views/words.js'];
 const { doExport, doImportProfile } = __m['views/profile.js'];
 const { openCatalogText } = __m['views/catalog.js'];
-const { answerQuiz, markRead, toggleListen } = __m['views/reader-extras.js'];
+const { answerQuiz, markRead, toggleListen, readFrom } = __m['views/reader-extras.js'];
 const { runFixes } = __m['fixes.js'];
 /* ---------------- Événements ---------------- */
 
@@ -3005,6 +3318,8 @@ document.addEventListener('click', async (e) => {
     // on l'ignore, sinon la fiche du mot sous le doigt écraserait
     // celle de l'expression qui vient d'être sélectionnée.
     if (state.suppressWordClick) return;
+    // Pendant l'écoute, toucher un mot fait reprendre la lecture à cet endroit.
+    if (state.listening && word.closest('#reader')) return readFrom(+word.dataset.i);
     return openWord(word.dataset.w, word.dataset.at);
   }
 

@@ -231,6 +231,16 @@ textarea{ resize:vertical; font-family:var(--read); line-height:1.6; }
   transition:background .12s;
 }
 .reader__text.is-listening .w{ cursor:pointer; }
+.nb{ white-space:nowrap; }
+.reader__lang{ display:flex; align-items:center; gap:10px; margin:-4px 0 10px; }
+.reader__lang .k{ margin:0; }
+/* Bascule de langue toujours à portée de pouce, même au milieu du texte. */
+.lang-fab{
+  position:fixed; right:14px; bottom:calc(92px + env(safe-area-inset-bottom)); z-index:7;
+  padding:10px 14px; border-radius:999px; border:1px solid var(--line, #2A3A4C);
+  background:rgba(20,30,42,.94); color:inherit; font:600 14px/1 inherit; letter-spacing:.03em;
+  box-shadow:0 4px 14px rgba(0,0,0,.35); backdrop-filter:blur(6px);
+}
 .reader__audio{ display:flex; align-items:center; gap:10px; margin:-4px 0 12px; }
 .reader__audio #listen-btn{ flex:1; }
 .seg--sm button{ min-height:36px; padding:0 12px; font-size:13.5px; flex:0 0 auto; }
@@ -869,6 +879,7 @@ const state = {
   pendingRows: null,  // lignes CSV en attente de confirmation d'import
   listening: false,   // lecture à voix haute du texte entier en cours
   azureTimers: {},    // enregistrement différé des réglages Azure, un par champ
+  speechLang: null,   // langue du texte lu ou de la carte révisée, si ce n'est pas la langue cible du profil
 };
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -970,8 +981,14 @@ const memory = new Map(); // repli si Cache Storage est indisponible
 
 /* ---------------- Réglages ---------------- */
 
-function azureVoice(u = state.user) {
-  const list = AZURE_VOICES[u.target] || [];
+/** Langue de ce qui est lu : le texte ouvert (qui peut être dans l'autre langue), sinon la langue cible. */
+function speechLang(u = state.user) {
+  return state.speechLang || u.target;
+}
+
+function azureVoice(u = state.user, lang = speechLang(u)) {
+  const list = AZURE_VOICES[lang] || [];
+  // La voix choisie dans Profil vaut pour la langue cible ; pour l'autre langue, voix par défaut.
   return list.some(([id]) => id === u.azureVoice) ? u.azureVoice : list[0]?.[0] || null;
 }
 
@@ -1043,7 +1060,7 @@ async function synthRest(text, u, voice) {
         'Content-Type': 'application/ssml+xml',
         'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3',
       },
-      body: ssml(text, voice, u.target),
+      body: ssml(text, voice, speechLang(u)),
     });
   } catch {
     throw new AzureError('Azure injoignable (réseau ou région incorrecte) — voix du téléphone utilisée.');
@@ -1206,7 +1223,7 @@ function say(text) {
   const fallback = () => {
     if (mine !== token) return;
     try { player.pause(); } catch { /* rien */ }
-    if (!sysSpeak(text, u.target, isSlow() ? SYS_RATE.slow : SYS_RATE.normal)) toast('Aucune voix disponible sur cet appareil.');
+    if (!sysSpeak(text, speechLang(u), isSlow() ? SYS_RATE.slow : SYS_RATE.normal)) toast('Aucune voix disponible sur cet appareil.');
   };
   unlock();
   if (!azureConfigured(u)) { fallback(); return; }
@@ -1271,7 +1288,7 @@ function readAlong(parts, { from = null, onStart, onWord, onEnd } = {}) {
       const plainAt = p.words.map(w => stripStress(p.text.slice(0, w.at)).length);
       const base = plainAt[wi];
       const plain = stripStress(p.text).slice(base);
-      const utt = sysSpeak(plain, u.target, rate);
+      const utt = sysSpeak(plain, speechLang(u), rate);
       if (!utt) { toast('Aucune voix disponible sur cet appareil.'); return finish(); }
       emit(p.words[wi].i);
       utt.onboundary = (e) => {
@@ -1341,7 +1358,7 @@ function engineLabel(u = state.user) {
   return name + ' · Microsoft Azure';
 }
 
-return { azureVoice, cleanRegion, azureConfigured, isSlow, setSlow, say, readAlong, stop, engineLabel, AZURE_VOICES };
+return { speechLang, azureVoice, cleanRegion, azureConfigured, isSlow, setSlow, say, readAlong, stop, engineLabel, AZURE_VOICES };
 })();
 
 /* ---------- session.js ---------- */
@@ -1617,12 +1634,23 @@ async function loadCatalog(lang) {
   return __TEXTS[lang] || { texts: [] };
 }
 
+/** Langue d'un texte du profil : celle de son entrée de catalogue (« fr-a1-01 » → fr), sinon la langue cible. */
+function textLang(t, user) {
+  const p = t?.catalogId?.split('-')[0];
+  return (p && p.length === 2) ? p : (t?.lang || user?.target);
+}
+
+/** Identifiant du même texte dans l'autre langue (ru-a1-01 ↔ fr-a1-01). */
+function twinId(catalogId, lang) {
+  return lang + catalogId.slice(catalogId.indexOf('-'));
+}
+
 async function catalogText(lang, id) {
   const cat = await loadCatalog(lang);
   return (cat.texts || []).find(t => t.id === id) || null;
 }
 
-return { loadCatalog, catalogText, LEVELS, LEVEL_LABELS };
+return { loadCatalog, textLang, twinId, catalogText, LEVELS, LEVEL_LABELS };
 })();
 
 /* ---------- views/reader-extras.js ---------- */
@@ -1640,7 +1668,7 @@ __m['views/reader-extras.js'] = (function () {
 const db = __m['db.js'];
 const { readAlong, stop } = __m['tts.js'];
 const { normalize } = __m['lang.js'];
-const { catalogText } = __m['catalog.js'];
+const { catalogText, textLang } = __m['catalog.js'];
 const { state, $, esc, toast } = __m['state.js'];
 const { addXp } = __m['session.js'];
 /** Mélange stable : les options restent à la même place d'un affichage à l'autre. */
@@ -1718,14 +1746,14 @@ function renderExtras(t, c) {
 async function repaint() {
   const box = $('#extras');
   if (!box || !state.text) return;
-  const c = state.text.catalogId ? await catalogText(state.user.target, state.text.catalogId) : null;
+  const c = state.text.catalogId ? await catalogText(textLang(state.text, state.user), state.text.catalogId) : null;
   box.innerHTML = renderExtras(state.text, c);
 }
 
 async function answerQuiz(qi, oi) {
   const t = state.text;
   if (!t?.catalogId) return;
-  const c = await catalogText(state.user.target, t.catalogId);
+  const c = await catalogText(textLang(t, state.user), t.catalogId);
   const q = c?.quiz?.[qi];
   if (!q) return;
   t.quizAnswers = { ...(t.quizAnswers || {}) };
@@ -1761,7 +1789,7 @@ async function markRead() {
 function readingParts() {
   const t = state.text, toks = state.readerTokens, at = state.readerAt;
   if (!t || !toks) return [];
-  const lang = state.user.target;
+  const lang = textLang(t, state.user);
   const text = t.content;
   // Fins de phrase : ponctuation finale (et guillemet ou parenthèse qui suit), ou saut de ligne.
   const ranges = [];
@@ -1840,6 +1868,84 @@ function toggleListen() {
 return { renderExtras, answerQuiz, markRead, readFrom, toggleListen };
 })();
 
+/* ---------- views/catalog.js ---------- */
+__m['views/catalog.js'] = (function () {
+/* ==========================================================
+   views/catalog.js — la bibliothèque de textes gradués, rangée
+   par niveau. Ouvrir un texte le copie dans le profil (magasin
+   `texts`) la première fois, puis renvoie vers le lecteur.
+   ========================================================== */
+const db = __m['db.js'];
+const { LEVELS, LEVEL_LABELS, loadCatalog, catalogText, textLang } = __m['catalog.js'];
+const { state, $, esc, toast } = __m['state.js'];
+// Nom de la langue en français, pour la phrase d'accueil.
+const LANG_FR = { ru: 'russe', uk: 'ukrainien', fr: 'français' };
+
+const countWords = (s) => (s.match(/[\p{L}\p{M}]+/gu) || []).length;
+
+async function viewCatalog() {
+  const lang = state.user.target;
+  const { texts = [] } = await loadCatalog(lang);
+  const mine = await db.byIndex('texts', 'byUser', state.user.id);
+  const byCat = new Map(mine.filter(t => t.catalogId).map(t => [t.catalogId, t]));
+
+  const status = (c) => {
+    const t = byCat.get(c.id);
+    if (!t) return '';
+    if (t.readAt) return '<span class="lvl-status is-done">✓ lu</span>';
+    return '<span class="lvl-status">commencé</span>';
+  };
+
+  const groups = LEVELS
+    .map(lv => ({ lv, items: texts.filter(t => t.level === lv) }))
+    .filter(g => g.items.length);
+
+  const done = texts.filter(c => byCat.get(c.id)?.readAt).length;
+
+  $('#view').innerHTML = `
+    <div class="reader__bar">
+      <button class="btn btn--sm btn--ghost" data-action="back-library">‹</button>
+      <span class="reader__title">Bibliothèque</span>
+    </div>
+    ${texts.length ? `
+      <p class="sub">Des textes écrits pour apprendre le ${esc(LANG_FR[lang] || lang)}, du plus simple au plus riche. Chaque mot est dans le dictionnaire, avec traduction, notes de grammaire et questions de compréhension. ${done ? `<b>${done}/${texts.length}</b> lus.` : ''}</p>
+      ${groups.map(g => `
+        <div class="k lvl-head"><span class="lvl lvl--${g.lv}">${g.lv}</span> ${esc(LEVEL_LABELS[g.lv] || '')}</div>
+        ${g.items.map(c => `
+          <button class="card card--link" data-catalog="${esc(c.id)}">
+            <div class="card__title">${esc(c.title)}</div>
+            <div class="card__meta">
+              <span>${esc(c.topic)}</span>
+              <span>${countWords(c.content)} mots</span>
+              ${status(c)}
+            </div>
+          </button>`).join('')}`).join('')}`
+    : `<div class="empty"><b>Pas encore de textes pour cette langue</b>La bibliothèque existe pour l'instant en russe et en français. Tu peux toujours ajouter tes propres textes.</div>`}`;
+}
+
+/** Ouvre un texte du catalogue : le copie dans le profil s'il n'y est pas encore. */
+async function openCatalogText(catalogId) {
+  const lang = textLang({ catalogId }, state.user);
+  const mine = await db.byIndex('texts', 'byUser', state.user.id);
+  let t = mine.find(x => x.catalogId === catalogId);
+  if (!t) {
+    const c = await catalogText(lang, catalogId);
+    if (!c) return toast('Texte introuvable.');
+    t = {
+      id: db.uid(), userId: state.user.id,
+      title: c.title, content: c.content,
+      sourceType: 'catalog', catalogId: c.id, level: c.level,
+      wordCount: countWords(c.content),
+      createdAt: new Date().toISOString(),
+    };
+    await db.put('texts', t);
+  }
+  location.hash = '#/read/' + t.id;
+}
+
+return { viewCatalog, openCatalogText };
+})();
+
 /* ---------- views/library.js ---------- */
 __m['views/library.js'] = (function () {
 /* ==========================================================
@@ -1850,8 +1956,9 @@ const db = __m['db.js'];
 const { LANGS, tokenize, normalize } = __m['lang.js'];
 const { state, $, esc, toast } = __m['state.js'];
 const { pickBinaryFile, extractPdfText, extractDocxText } = __m['files.js'];
-const { loadCatalog, catalogText } = __m['catalog.js'];
+const { loadCatalog, catalogText, textLang, twinId } = __m['catalog.js'];
 const { renderExtras } = __m['views/reader-extras.js'];
+const { openCatalogText } = __m['views/catalog.js'];
 async function viewLibrary() {
   const texts = (await db.byIndex('texts', 'byUser', state.user.id))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -1875,6 +1982,7 @@ async function viewLibrary() {
       <button class="card card--link" data-open-text="${esc(t.id)}">
         <div class="card__title">${t.level ? `<span class="lvl lvl--${esc(t.level)}">${esc(t.level)}</span> ` : ''}${esc(t.title)}</div>
         <div class="card__meta">
+          ${textLang(t, state.user) !== state.user.target ? `<span>${esc(LANGS[textLang(t, state.user)]?.name || '')}</span>` : ''}
           <span>${t.wordCount} mots</span>
           <span>${new Date(t.createdAt).toLocaleDateString('fr-FR')}</span>
           ${t.readAt ? '<span class="lvl-status is-done">✓ lu</span>' : ''}
@@ -1951,7 +2059,9 @@ async function viewReader(id) {
   // correction livrée avec une mise à jour arrive aussi dans les profils.
   // Sans risque pour les mots déjà enregistrés : `contexts` garde la
   // phrase elle-même, pas une position dans le texte.
-  const c = t.catalogId ? await catalogText(state.user.target, t.catalogId) : null;
+  const lang = textLang(t, state.user);
+  state.speechLang = lang;
+  const c = t.catalogId ? await catalogText(lang, t.catalogId) : null;
   if (c && c.content !== t.content) {
     t.content = c.content;
     t.title = c.title;
@@ -1960,8 +2070,8 @@ async function viewReader(id) {
   }
   state.text = t;
 
-  const vocab = await db.byIndex('vocab', 'byUser', state.user.id);
-  const lang = state.user.target;
+  const vocab = (await db.byIndex('vocab', 'byUser', state.user.id))
+    .filter(v => (v.lang || state.user.target) === lang);
   const byLemma = new Map(vocab.map(v => [v.lemma, v]));
 
   // Un seul flux de jetons : les décalages restent exacts sur le
@@ -2006,7 +2116,7 @@ async function viewReader(id) {
 
   // Tous les jetons deviennent des éléments, y compris la ponctuation :
   // c'est ce qui permet de surligner une sélection sans trous.
-  const html = tokens.map((tk, i) => {
+  const pieces = tokens.map((tk, i) => {
     const c = claim[i];
     if (c) {
       const phraseText = t.content.slice(at[c.st], at[c.en] + tokens[c.en].t.length);
@@ -2015,6 +2125,12 @@ async function viewReader(id) {
     if (!tk.w) return `<span class="t" data-i="${i}">${esc(tk.t)}</span>`;
     const known = byLemma.get(normalize(tk.t, lang));
     return `<span class="w${known ? statusClass(known.status) : ''}" data-i="${i}" data-w="${esc(tk.t)}" data-at="${at[i]}">${esc(tk.t)}</span>`;
+  });
+  // Français : « l'autre », « qu'il » ne doivent jamais être coupés en fin de ligne.
+  const html = pieces.map((p, i) => {
+    const tk = tokens[i], nx = tokens[i + 1];
+    if (tk.w && nx?.w && /['’]$/.test(tk.t)) { pieces[i + 1] = `<span class="nb">${p}${pieces[i + 1]}</span>`; return ''; }
+    return p;
   }).join('');
 
   $('#view').innerHTML = `
@@ -2026,6 +2142,7 @@ async function viewReader(id) {
         <button class="btn btn--sm btn--ghost" data-size="1">A+</button>
       </span>
     </div>
+    ${await langSwitch(t, lang)}
     <div class="reader__audio">
       <button class="btn btn--sm" id="listen-btn" data-action="listen">${state.listening ? '■ Arrêter' : '♪ Écouter le texte'}</button>
       <div class="seg seg--sm" role="group" aria-label="Vitesse de lecture">
@@ -2038,6 +2155,55 @@ async function viewReader(id) {
     <div id="extras" class="extras">${renderExtras(t, c)}</div>`;
 
   attachSelection();
+
+  if (state.switchPara) {
+    const n = state.switchPara;
+    state.switchPara = 0;
+    let count = 0, target = null;
+    for (let i = 0; i < tokens.length && !target; i++) {
+      if (!tokens[i].w && /\n{2,}/.test(tokens[i].t)) count++;
+      if (count === n && tokens[i].w) target = i;
+    }
+    const el = $(`#reader [data-i="${target}"]`);
+    // Sous la barre du haut, qui reste collée en haut de l'écran.
+    if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 80);
+  }
+}
+
+/**
+ * Bascule de langue d'un texte de la bibliothèque : le même texte existe en
+ * russe et en français. Les deux langues du profil sont proposées, dans
+ * l'ordre « langue apprise, langue maternelle ».
+ */
+async function langSwitch(t, lang) {
+  if (!t.catalogId) return '';
+  const pair = [state.user.target, state.user.native].filter((l, i, a) => a.indexOf(l) === i);
+  const options = [];
+  for (const l of pair) {
+    if (l === lang || await catalogText(l, twinId(t.catalogId, l))) options.push(l);
+  }
+  if (options.length < 2) return '';
+  return `
+    <div class="reader__lang">
+      <span class="k">Lire en</span>
+      <div class="seg seg--sm" role="group" aria-label="Langue du texte">
+        ${options.map(l => `<button data-action="switch-lang" data-lang="${l}" aria-pressed="${l === lang}">${esc(LANGS[l].name)}</button>`).join('')}
+      </div>
+    </div>
+    <button class="lang-fab" data-action="switch-lang" data-lang="${options.find(l => l !== lang)}" aria-label="Lire ce texte dans l'autre langue">⇄ ${options.find(l => l !== lang).toUpperCase()}</button>`;
+}
+
+/** Ouvre le même texte dans l'autre langue (le crée dans le profil au besoin). */
+async function switchTextLang(to) {
+  const t = state.text;
+  if (!t?.catalogId || textLang(t, state.user) === to) return;
+  // Retient le paragraphe en cours pour y revenir dans l'autre langue.
+  const paras = [...document.querySelectorAll('#reader [data-i]')];
+  let para = 0;
+  const top = paras.find(el => el.getBoundingClientRect().bottom > 80);
+  if (top) para = (t.content.slice(0, +top.dataset.at || state.readerAt[+top.dataset.i] || 0).match(/\n{2,}/g) || []).length;
+  state.switchPara = para;
+  openCatalogText(twinId(t.catalogId, to));
 }
 
 /**
@@ -2134,7 +2300,7 @@ function attachSelection() {
   reader.addEventListener('contextmenu', (e) => { if (active) e.preventDefault(); });
 }
 
-return { viewLibrary, viewNewText, importFileFlow, saveText, viewReader };
+return { viewLibrary, viewNewText, importFileFlow, saveText, viewReader, switchTextLang };
 })();
 
 /* ---------- fsrs.js ---------- */
@@ -2345,6 +2511,7 @@ async function paintCard() {
     return;
   }
   const card = s.queue[0];
+  state.speechLang = card.lang && card.lang !== state.user.target ? card.lang : null;
   const ctx = (await db.byIndex('contexts', 'byVocab', card.id))[0];
   const pv = preview(card, { targetRetention: state.user.targetRetention });
   const fmt = d => d === 0 ? '5 min' : d === 1 ? '1 j' : d < 30 ? `${d} j` : d < 365 ? `${Math.round(d / 30)} mois` : `${(d / 365).toFixed(1)} ans`;
@@ -2759,84 +2926,6 @@ async function doImportProfile() {
 return { viewProfile, doExport, doImportProfile };
 })();
 
-/* ---------- views/catalog.js ---------- */
-__m['views/catalog.js'] = (function () {
-/* ==========================================================
-   views/catalog.js — la bibliothèque de textes gradués, rangée
-   par niveau. Ouvrir un texte le copie dans le profil (magasin
-   `texts`) la première fois, puis renvoie vers le lecteur.
-   ========================================================== */
-const db = __m['db.js'];
-const { LEVELS, LEVEL_LABELS, loadCatalog, catalogText } = __m['catalog.js'];
-const { state, $, esc, toast } = __m['state.js'];
-// Nom de la langue en français, pour la phrase d'accueil.
-const LANG_FR = { ru: 'russe', uk: 'ukrainien', fr: 'français' };
-
-const countWords = (s) => (s.match(/[\p{L}\p{M}]+/gu) || []).length;
-
-async function viewCatalog() {
-  const lang = state.user.target;
-  const { texts = [] } = await loadCatalog(lang);
-  const mine = await db.byIndex('texts', 'byUser', state.user.id);
-  const byCat = new Map(mine.filter(t => t.catalogId).map(t => [t.catalogId, t]));
-
-  const status = (c) => {
-    const t = byCat.get(c.id);
-    if (!t) return '';
-    if (t.readAt) return '<span class="lvl-status is-done">✓ lu</span>';
-    return '<span class="lvl-status">commencé</span>';
-  };
-
-  const groups = LEVELS
-    .map(lv => ({ lv, items: texts.filter(t => t.level === lv) }))
-    .filter(g => g.items.length);
-
-  const done = texts.filter(c => byCat.get(c.id)?.readAt).length;
-
-  $('#view').innerHTML = `
-    <div class="reader__bar">
-      <button class="btn btn--sm btn--ghost" data-action="back-library">‹</button>
-      <span class="reader__title">Bibliothèque</span>
-    </div>
-    ${texts.length ? `
-      <p class="sub">Des textes écrits pour apprendre le ${esc(LANG_FR[lang] || lang)}, du plus simple au plus riche. Chaque mot est dans le dictionnaire, avec traduction, notes de grammaire et questions de compréhension. ${done ? `<b>${done}/${texts.length}</b> lus.` : ''}</p>
-      ${groups.map(g => `
-        <div class="k lvl-head"><span class="lvl lvl--${g.lv}">${g.lv}</span> ${esc(LEVEL_LABELS[g.lv] || '')}</div>
-        ${g.items.map(c => `
-          <button class="card card--link" data-catalog="${esc(c.id)}">
-            <div class="card__title">${esc(c.title)}</div>
-            <div class="card__meta">
-              <span>${esc(c.topic)}</span>
-              <span>${countWords(c.content)} mots</span>
-              ${status(c)}
-            </div>
-          </button>`).join('')}`).join('')}`
-    : `<div class="empty"><b>Pas encore de textes pour cette langue</b>La bibliothèque existe pour l'instant en russe et en français. Tu peux toujours ajouter tes propres textes.</div>`}`;
-}
-
-/** Ouvre un texte du catalogue : le copie dans le profil s'il n'y est pas encore. */
-async function openCatalogText(catalogId) {
-  const lang = state.user.target;
-  const mine = await db.byIndex('texts', 'byUser', state.user.id);
-  let t = mine.find(x => x.catalogId === catalogId);
-  if (!t) {
-    const c = await catalogText(lang, catalogId);
-    if (!c) return toast('Texte introuvable.');
-    t = {
-      id: db.uid(), userId: state.user.id,
-      title: c.title, content: c.content,
-      sourceType: 'catalog', catalogId: c.id, level: c.level,
-      wordCount: countWords(c.content),
-      createdAt: new Date().toISOString(),
-    };
-    await db.put('texts', t);
-  }
-  location.hash = '#/read/' + t.id;
-}
-
-return { viewCatalog, openCatalogText };
-})();
-
 /* ---------- router.js ---------- */
 __m['router.js'] = (function () {
 /* ==========================================================
@@ -2858,6 +2947,7 @@ function route() {
   const [, path, arg] = h.split('/');
   // Quitter le lecteur coupe la lecture à voix haute.
   if (state.listening) { stopSpeaking(); state.listening = false; }
+  state.speechLang = null;
   $$('.tab').forEach(t => t.removeAttribute('aria-current'));
   const tab = $(`.tab[data-tab="${path === 'catalog' ? 'library' : path}"]`);
   if (tab) tab.setAttribute('aria-current', 'page');
@@ -3012,11 +3102,14 @@ const db = __m['db.js'];
 const { newCard } = __m['fsrs.js'];
 const { LANGS, normalize, normalizePhrase, sentenceAt, lookup, similarity } = __m['lang.js'];
 const { state, $, esc, toast, relDate } = __m['state.js'];
+const { textLang } = __m['catalog.js'];
+/** Langue du mot touché : celle du texte ouvert dans le lecteur, sinon la langue cible. */
+const sheetLang = () => (location.hash.startsWith('#/read/') && state.text) ? textLang(state.text, state.user) : state.user.target;
 const { addXp } = __m['session.js'];
 const { requestMic, startRecording, transcribeRecording, transcribeCloud } = __m['speech.js'];
 const { viewReader } = __m['views/library.js'];
 async function openWord(word, at) {
-  const lang = state.user.target;
+  const lang = sheetLang();
   const isPhrase = /\s/.test(word.trim());
   const key = normalizePhrase(word, lang);
   const existing = (await db.byIndex('vocab', 'byUserLemma', [state.user.id, key]))[0];
@@ -3045,7 +3138,7 @@ async function openWord(word, at) {
     ${gram ? `<div class="sheet__gram">${esc(gram)}</div>` : ''}
     <div id="pronounce-result" class="sub" style="min-height:18px;margin-top:8px"></div>
     ${!trad ? `<label class="field" style="margin-top:12px">Traduction
-        <input type="text" id="sh-trad" placeholder="En ${LANGS[state.user.native].name}"></label>` : ''}
+        <input type="text" id="sh-trad" placeholder="Traduction"></label>` : ''}
     ${sentence && sentence !== word.trim() ? `<div class="sheet__ctx">${esc(sentence)}</div>` : ''}
     <div class="sheet__actions">
       ${existing && existing.status === 'learning'
@@ -3066,7 +3159,7 @@ function closeSheet() {
 }
 
 async function saveWord(word, lemma, status) {
-  const lang = state.user.target;
+  const lang = sheetLang();
   const isPhrase = /\s/.test(word.trim());
   // Pour une expression, la clé vient du texte complet : le « lemme »
   // renvoyé par le dictionnaire ne concerne qu'un mot isolé.
@@ -3262,7 +3355,7 @@ const { state, $ } = __m['state.js'];
 const { enter, paintTopbar } = __m['session.js'];
 const { route } = __m['router.js'];const { renderGate, renderNewProfile, createProfile } = __m['views/gate.js'];
 const { openWord, closeSheet, saveWord, togglePronunciation } = __m['views/word-sheet.js'];
-const { saveText, importFileFlow } = __m['views/library.js'];
+const { saveText, importFileFlow, switchTextLang } = __m['views/library.js'];
 const { paintCard, grade } = __m['views/review.js'];
 const { importCsvFlow, runImport } = __m['views/words.js'];
 const { doExport, doImportProfile } = __m['views/profile.js'];
@@ -3337,6 +3430,7 @@ document.addEventListener('click', async (e) => {
       say(el.dataset.text);
       return;
     }
+    case 'switch-lang':     return switchTextLang(e.target.closest('[data-lang]').dataset.lang);
     case 'set-speed': {
       const slow = e.target.closest('[data-speed]').dataset.speed === 'slow';
       setSlow(slow);

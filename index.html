@@ -224,6 +224,9 @@ textarea{ resize:vertical; font-family:var(--read); line-height:1.6; }
 .is-sel{ background:var(--stress); color:#141B14; border-radius:2px; }
 .is-sel::after{ color:#141B14 !important; }
 .reader__size{ display:flex; gap:6px; }
+.reader__audio{ display:flex; align-items:center; gap:10px; margin:-4px 0 12px; }
+.reader__audio #listen-btn{ flex:1; }
+.seg--sm button{ min-height:36px; padding:0 12px; font-size:13.5px; flex:0 0 auto; }
 
 /* ---------- Fiche mot (feuille inférieure) ---------- */
 .scrim{ position:fixed; inset:0; background:rgba(6,10,15,.6); z-index:20; }
@@ -797,6 +800,7 @@ const state = {
   groqKeyTimer: null,
   pendingRows: null,  // lignes CSV en attente de confirmation d'import
   listening: false,   // lecture à voix haute du texte entier en cours
+  azureTimers: {},    // enregistrement différé des réglages Azure, un par champ
 };
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -833,6 +837,227 @@ function dayKey(d = new Date()) { return d.toISOString().slice(0, 10); }
 function level(xp) { return Math.max(1, Math.floor(Math.sqrt(xp / 50)) + 1); }
 
 return { toast, relDate, dayKey, level, state, $, $$, esc };
+})();
+
+/* ---------- tts.js ---------- */
+__m['tts.js'] = (function () {
+/* ==========================================================
+   tts.js — tout ce qui fait parler l'application.
+   Deux moteurs, choisis automatiquement :
+
+   1. Microsoft Azure (voix neuronales) si une clé et une région
+      sont renseignées dans Profil. Voix très naturelles. Chaque
+      phrase synthétisée est gardée en cache sur l'appareil : la
+      réécouter ne coûte rien et marche ensuite hors ligne.
+   2. La voix du téléphone (Web Speech) sinon, ou si Azure échoue.
+
+   Vitesse : « lente » ou « normale », un seul réglage pour toute
+   l'app (state.user.ttsSlow). Avec Azure, l'audio est toujours
+   synthétisé à vitesse normale puis ralenti à la lecture : le
+   bouton agit instantanément, même pendant l'écoute, et le cache
+   ne stocke qu'une version de chaque phrase.
+
+   Sur iPhone, une page web n'a accès qu'aux voix préinstallées
+   d'iOS — pas aux voix « Améliorées »/« Premium » téléchargées
+   dans les Réglages. D'où le recours à Azure.
+   ========================================================== */
+const { LANGS, stripStress, speak: sysSpeak, speakText: sysSpeakText, stopSpeaking: sysStop } = __m['lang.js'];
+const { state, toast } = __m['state.js'];
+/** Voix neuronales proposées, par langue cible. La première est celle par défaut. */
+const AZURE_VOICES = {
+  ru: [
+    ['ru-RU-SvetlanaNeural', 'Svetlana (femme)'],
+    ['ru-RU-DmitryNeural', 'Dmitry (homme)'],
+    ['ru-RU-DariyaNeural', 'Dariya (femme)'],
+  ],
+  uk: [
+    ['uk-UA-PolinaNeural', 'Polina (femme)'],
+    ['uk-UA-OstapNeural', 'Ostap (homme)'],
+  ],
+  fr: [
+    ['fr-FR-DeniseNeural', 'Denise (femme)'],
+    ['fr-FR-HenriNeural', 'Henri (homme)'],
+  ],
+};
+
+const SLOW_PLAYBACK = 0.75;               // Azure : ralenti à la lecture, hauteur conservée
+const SYS_RATE = { slow: 0.6, normal: 0.9 }; // voix du téléphone
+const CACHE = 'tts-azure-v1';
+
+// Un clip silencieux joué pendant le geste de l'utilisateur : iOS
+// n'autorise ensuite ce même lecteur à jouer après un fetch().
+const SILENT = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
+
+const player = new Audio();
+player.preload = 'auto';
+player.setAttribute('playsinline', '');
+let unlocked = false;
+let token = 0;           // toute nouvelle lecture ou tout arrêt invalide la précédente
+let currentUrl = null;
+const memory = new Map(); // repli si Cache Storage est indisponible
+
+/* ---------------- Réglages ---------------- */
+
+function azureVoice(u = state.user) {
+  const list = AZURE_VOICES[u.target] || [];
+  return list.some(([id]) => id === u.azureVoice) ? u.azureVoice : list[0]?.[0] || null;
+}
+
+/** Région Azure normalisée : « France Central » → « francecentral ». */
+function cleanRegion(r) {
+  return String(r || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function azureConfigured(u = state.user) {
+  return !!(u.azureKey && cleanRegion(u.azureRegion) && azureVoice(u));
+}
+
+function isSlow() { return !!state.user?.ttsSlow; }
+
+/** Change la vitesse ; s'applique tout de suite à un audio Azure en cours. */
+function setSlow(slow) {
+  state.user.ttsSlow = !!slow;
+  player.playbackRate = slow ? SLOW_PLAYBACK : 1;
+}
+
+/* ---------------- Azure ---------------- */
+
+const escXml = (s) => s.replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
+
+function ssml(text, voice, lang) {
+  // Une pause nette entre les paragraphes, le reste est géré par la ponctuation.
+  const body = stripStress(text).split(/\n{2,}/).map(p => escXml(p.trim())).filter(Boolean)
+    .join('<break time="600ms"/>');
+  const tag = LANGS[lang]?.bcp47 || 'ru-RU';
+  return '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="' + tag + '">'
+    + '<voice name="' + voice + '">' + body + '</voice></speak>';
+}
+
+async function cacheKey(voice, text) {
+  const raw = voice + '|' + stripStress(text);
+  if (crypto?.subtle) {
+    const buf = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(raw));
+    return 'https://tts.cache/' + [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  return 'https://tts.cache/' + encodeURIComponent(raw).slice(0, 1500);
+}
+
+async function fromCache(key) {
+  if (memory.has(key)) return memory.get(key);
+  try {
+    const hit = await (await caches.open(CACHE)).match(key);
+    return hit ? await hit.blob() : null;
+  } catch { return null; }
+}
+
+async function toCache(key, blob) {
+  memory.set(key, blob);
+  try { await (await caches.open(CACHE)).put(key, new Response(blob, { headers: { 'Content-Type': 'audio/mpeg' } })); }
+  catch { /* stockage plein ou indisponible : le cache mémoire suffit pour la session */ }
+}
+
+class AzureError extends Error {}
+
+async function synthesize(text) {
+  const u = state.user;
+  const voice = azureVoice(u);
+  const key = await cacheKey(voice, text);
+  const hit = await fromCache(key);
+  if (hit) return hit;
+  if (!azureConfigured(u)) return null;
+  if (navigator.onLine === false) return null;
+
+  let r;
+  try {
+    r = await fetch('https://' + cleanRegion(u.azureRegion) + '.tts.speech.microsoft.com/cognitiveservices/v1', {
+      method: 'POST',
+      headers: {
+        'Ocp-Apim-Subscription-Key': u.azureKey.trim(),
+        'Content-Type': 'application/ssml+xml',
+        'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3',
+      },
+      body: ssml(text, voice, u.target),
+    });
+  } catch {
+    throw new AzureError('Azure injoignable (réseau ou région incorrecte) — voix du téléphone utilisée.');
+  }
+  if (r.status === 401 || r.status === 403) throw new AzureError('Clé Azure refusée — vérifie la clé et la région dans Profil.');
+  if (r.status === 429) throw new AzureError('Quota Azure atteint pour le moment — voix du téléphone utilisée.');
+  if (!r.ok) throw new AzureError('Azure a répondu ' + r.status + ' — voix du téléphone utilisée.');
+  const blob = await r.blob();
+  if (!blob.size) throw new AzureError('Azure a renvoyé un audio vide — voix du téléphone utilisée.');
+  await toCache(key, blob);
+  return blob;
+}
+
+async function playBlob(blob, mine, onDone) {
+  if (mine !== token) return;
+  if (currentUrl) URL.revokeObjectURL(currentUrl);
+  currentUrl = URL.createObjectURL(blob);
+  player.src = currentUrl;
+  player.playbackRate = isSlow() ? SLOW_PLAYBACK : 1;
+  player.onended = () => { if (mine === token) onDone?.(); };
+  await player.play();
+  // Certains navigateurs remettent la vitesse à 1 au chargement.
+  player.playbackRate = isSlow() ? SLOW_PLAYBACK : 1;
+}
+
+/** À appeler de façon synchrone dans le geste (clic) : débloque l'audio sur iOS. */
+function unlock() {
+  if (unlocked) return;
+  unlocked = true;
+  try { player.src = SILENT; player.play().catch(() => {}); } catch { /* rien */ }
+}
+
+/* ---------------- API publique ---------------- */
+
+/**
+ * Lit un mot, une phrase ou un texte entier.
+ * @param {string} text
+ * @param {{ long?: boolean, onDone?: () => void }} [opts]
+ *   long : texte entier (repli : lecture phrase par phrase sur la voix du téléphone)
+ *   onDone : fin naturelle de la lecture (pas appelé en cas d'arrêt)
+ */
+function say(text, { long = false, onDone } = {}) {
+  const u = state.user;
+  if (!u || !text) return;
+  stop();
+  const mine = token;
+  const lang = u.target;
+  const fallback = () => {
+    if (mine !== token) return;
+    const rate = isSlow() ? SYS_RATE.slow : SYS_RATE.normal;
+    const ok = long ? sysSpeakText(text, lang, rate, onDone) : sysSpeak(text, lang, rate);
+    if (!ok) toast('Aucune voix disponible sur cet appareil.');
+  };
+
+  if (!azureConfigured(u)) { fallback(); return; }
+  unlock();
+  synthesize(text)
+    .then(blob => (blob ? playBlob(blob, mine, onDone) : fallback()))
+    .catch(e => {
+      if (mine !== token) return;
+      if (e instanceof AzureError) toast(e.message, 4500);
+      fallback();
+    });
+}
+
+function stop() {
+  token++;
+  try { player.pause(); } catch { /* rien */ }
+  player.onended = null;
+  sysStop();
+}
+
+/** Moteur réellement utilisé, pour l'afficher dans Profil. */
+function engineLabel(u = state.user) {
+  if (!azureConfigured(u)) return 'voix du téléphone';
+  const id = azureVoice(u);
+  const name = (AZURE_VOICES[u.target] || []).find(([v]) => v === id)?.[1] || id;
+  return name + ' · Microsoft Azure';
+}
+
+return { azureVoice, cleanRegion, azureConfigured, isSlow, setSlow, say, stop, engineLabel, AZURE_VOICES };
 })();
 
 /* ---------- session.js ---------- */
@@ -1129,7 +1354,7 @@ __m['views/reader-extras.js'] = (function () {
    il travaille sur state.text et repeint seulement #extras.
    ========================================================== */
 const db = __m['db.js'];
-const { speakText, stopSpeaking } = __m['lang.js'];
+const { say, stop } = __m['tts.js'];
 const { catalogText } = __m['catalog.js'];
 const { state, $, esc, toast } = __m['state.js'];
 const { addXp } = __m['session.js'];
@@ -1242,11 +1467,10 @@ async function markRead() {
 /** Bouton ♪ du lecteur : lit tout le texte, ou s'arrête si une lecture est en cours. */
 function toggleListen() {
   const btn = $('#listen-btn');
-  const reset = () => { state.listening = false; if (btn) btn.textContent = '♪ Écouter'; };
-  if (state.listening) { stopSpeaking(); reset(); return; }
+  const reset = () => { state.listening = false; if (btn) btn.textContent = '♪ Écouter le texte'; };
+  if (state.listening) { stop(); reset(); return; }
   if (!state.text) return;
-  const ok = speakText(state.text.content, state.user.target, state.user.ttsRate, reset);
-  if (!ok) return toast('Synthèse vocale indisponible sur cet appareil.');
+  say(state.text.content, { long: true, onDone: reset });
   state.listening = true;
   if (btn) btn.textContent = '■ Arrêter';
 }
@@ -1435,11 +1659,17 @@ async function viewReader(id) {
     <div class="reader__bar">
       <button class="btn btn--sm btn--ghost" data-action="${t.catalogId ? 'open-catalog' : 'back-library'}">‹</button>
       <span class="reader__title">${esc(t.title)}</span>
-      <button class="btn btn--sm btn--ghost" id="listen-btn" data-action="listen">${state.listening ? '■ Arrêter' : '♪ Écouter'}</button>
       <span class="reader__size">
         <button class="btn btn--sm btn--ghost" data-size="-1">A−</button>
         <button class="btn btn--sm btn--ghost" data-size="1">A+</button>
       </span>
+    </div>
+    <div class="reader__audio">
+      <button class="btn btn--sm" id="listen-btn" data-action="listen">${state.listening ? '■ Arrêter' : '♪ Écouter le texte'}</button>
+      <div class="seg seg--sm" role="group" aria-label="Vitesse de lecture">
+        <button data-action="set-speed" data-speed="slow" aria-pressed="${!!state.user.ttsSlow}">Lent</button>
+        <button data-action="set-speed" data-speed="normal" aria-pressed="${!state.user.ttsSlow}">Normal</button>
+      </div>
     </div>
     <p class="sub reader__hint">Touche un mot. Appui long puis glisse pour enregistrer une expression entière.</p>
     <div class="reader__text" id="reader" style="font-size:${state.readerSize}px">${html}</div>
@@ -1903,8 +2133,8 @@ async function exportProfile(userId) {
   const vocabIds = new Set(vocab.map(v => v.id));
   const contexts = (await db.all('contexts')).filter(c => vocabIds.has(c.vocabId));
 
-  // La clé API ne quitte jamais cet appareil, même dans une sauvegarde.
-  const { groqApiKey, ...userSafe } = user;
+  // Les clés API ne quittent jamais l'appareil, même dans une sauvegarde.
+  const { groqApiKey, azureKey, ...userSafe } = user;
 
   return {
     format: BACKUP_FORMAT,
@@ -2076,7 +2306,8 @@ return { viewWords, importCsvFlow, runImport };
 __m['views/profile.js'] = (function () {
 /* ==========================================================
    views/profile.js — statistiques du profil, réglages de
-   prononciation (vitesse TTS, clé Groq optionnelle), et
+   voix (vitesse, voix Azure optionnelle), prononciation (clé Groq
+   optionnelle), et
    gestion de la sauvegarde (export/import/changement de profil).
    ========================================================== */
 const db = __m['db.js'];
@@ -2084,6 +2315,7 @@ const { LANGS, voiceAvailable } = __m['lang.js'];
 const { state, $, esc, toast, dayKey, level } = __m['state.js'];
 const { enter } = __m['session.js'];
 const { exportProfile, download, importProfile, pickFile } = __m['backup.js'];
+const { AZURE_VOICES, azureVoice, engineLabel } = __m['tts.js'];
 async function viewProfile() {
   const u = state.user;
   const vocab = await db.byIndex('vocab', 'byUser', u.id);
@@ -2101,12 +2333,29 @@ async function viewProfile() {
     </div>
 
     <hr class="hr">
-    <div class="k">Prononciation</div>
-    <label class="field">Vitesse de lecture — <span id="rate-v">${u.ttsRate}</span>
-      <input type="range" id="tts-rate" min="0.4" max="1.2" step="0.05" value="${u.ttsRate}">
-    </label>
-    <button class="btn btn--sm btn--ghost" data-action="speak" data-text="${u.target === 'ru' ? 'Здравствуйте' : u.target === 'uk' ? 'Доброго дня' : 'Bonjour'}">Tester la voix</button>
-    ${voiceAvailable(u.target) ? '' : `<p class="sub" style="margin-top:10px;color:var(--warn)">Aucune voix ${LANGS[u.target].name} installée sur cet appareil. Réglages → Accessibilité → Synthèse vocale.</p>`}
+    <div class="k">Voix de lecture</div>
+    <p class="sub" style="margin-bottom:10px">Voix active : <b id="engine-label">${esc(engineLabel(u))}</b></p>
+    <div class="seg" role="group" aria-label="Vitesse de lecture" style="margin-bottom:12px">
+      <button data-action="set-speed" data-speed="slow" aria-pressed="${!!u.ttsSlow}">Lente</button>
+      <button data-action="set-speed" data-speed="normal" aria-pressed="${!u.ttsSlow}">Normale</button>
+    </div>
+    <button class="btn btn--sm btn--ghost" data-action="speak" data-text="${u.target === 'ru' ? 'Здра́вствуйте! Как дела́? Сего́дня хоро́шая пого́да.' : u.target === 'uk' ? 'Доброго дня! Радий познайомитися.' : 'Bonjour ! Ravi de faire votre connaissance.'}">Tester la voix</button>
+
+    <div class="k" style="margin-top:22px">Voix naturelle — Microsoft Azure</div>
+    <p class="sub">Voix neuronales, bien plus naturelles que celle du téléphone. Gratuit jusqu'à 500 000 caractères par mois (offre F0). Chaque phrase écoutée est gardée sur l'appareil : la réécouter ne coûte rien et marche hors ligne. Sans clé, l'app utilise la voix du téléphone.</p>
+    <div class="stack">
+      ${AZURE_VOICES[u.target] ? `<label class="field">Voix
+        <select id="azure-voice">${AZURE_VOICES[u.target].map(([id, name]) => `<option value="${id}"${id === azureVoice(u) ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select>
+      </label>` : ''}
+      <label class="field">Clé (« KEY 1 » de la ressource Speech)
+        <input type="password" id="azure-key" placeholder="Colle la clé ici" value="${esc(u.azureKey || '')}" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </label>
+      <label class="field">Région (« Emplacement / Région » de la ressource)
+        <input type="text" id="azure-region" placeholder="francecentral" value="${esc(u.azureRegion || '')}" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </label>
+    </div>
+    <p class="sub" style="margin-top:6px">Clé et région restent uniquement sur cet appareil — jamais sur GitHub, jamais dans une sauvegarde exportée.</p>
+    ${voiceAvailable(u.target) ? '' : `<p class="sub" style="color:var(--warn)">Aucune voix ${LANGS[u.target].name} installée sur ce téléphone pour le mode sans Azure.</p>`}
 
     <hr class="hr">
     <div class="k">Reconnaissance vocale (prononciation)</div>
@@ -2234,7 +2483,7 @@ __m['router.js'] = (function () {
    attendu qu'il les importe toutes.
    ========================================================== */
 const { state, $, $$ } = __m['state.js'];
-const { stopSpeaking } = __m['lang.js'];
+const { stop: stopSpeaking } = __m['tts.js'];
 const { renderGate } = __m['views/gate.js'];
 const { viewLibrary, viewNewText, viewReader } = __m['views/library.js'];
 const { viewReview } = __m['views/review.js'];
@@ -2646,7 +2895,7 @@ __m['app.js'] = (function () {
    vraiment besoin. Voir README.md pour la carte des dépendances.
    ========================================================== */
 const db = __m['db.js'];
-const { speak } = __m['lang.js'];
+const { say, setSlow, engineLabel } = __m['tts.js'];
 const { state, $ } = __m['state.js'];
 const { enter, paintTopbar } = __m['session.js'];
 const { route } = __m['router.js'];const { renderGate, renderNewProfile, createProfile } = __m['views/gate.js'];
@@ -2721,7 +2970,15 @@ document.addEventListener('click', async (e) => {
       return;
     case 'speak': {
       const el = e.target.closest('[data-text]');
-      speak(el.dataset.text, state.user.target, state.user.ttsRate);
+      say(el.dataset.text);
+      return;
+    }
+    case 'set-speed': {
+      const slow = e.target.closest('[data-speed]').dataset.speed === 'slow';
+      setSlow(slow);
+      document.querySelectorAll('[data-speed]').forEach(b =>
+        b.setAttribute('aria-pressed', String((b.dataset.speed === 'slow') === slow)));
+      await db.put('users', state.user);
       return;
     }
     case 'learn':  { const b = e.target.closest('[data-action]'); return saveWord(b.dataset.word, b.dataset.lemma, 'learning'); }
@@ -2747,10 +3004,20 @@ document.addEventListener('reader:select', (e) => {
 });
 
 document.addEventListener('input', async (e) => {
-  if (e.target.id === 'tts-rate') {
-    state.user.ttsRate = +e.target.value;
-    $('#rate-v').textContent = e.target.value;
-    await db.put('users', state.user);
+  // Réglages Azure : enregistrés après une courte pause de frappe.
+  const azureField = { 'azure-key': 'azureKey', 'azure-region': 'azureRegion', 'azure-voice': 'azureVoice' }[e.target.id];
+  if (azureField) {
+    // Un minuteur par champ : sinon remplir la région annulerait
+    // l'enregistrement de la clé tapée juste avant.
+    const timers = state.azureTimers;
+    clearTimeout(timers[azureField]);
+    const val = e.target.value.trim();
+    timers[azureField] = setTimeout(async () => {
+      state.user[azureField] = val;
+      await db.put('users', state.user);
+      const lbl = $('#engine-label');
+      if (lbl) lbl.textContent = engineLabel();
+    }, 400);
   }
   if (e.target.id === 'groq-key') {
     clearTimeout(state.groqKeyTimer);

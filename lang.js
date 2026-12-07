@@ -9,7 +9,12 @@ export const LANGS = {
   uk: { name: 'Українська', bcp47: 'uk-UA' },
 };
 
-const COMBINING_ACUTE = /[\u0300-\u036f]/g;
+// Uniquement l'accent aigu ou grave posé sur une lettre cyrillique.
+// Surtout pas toute la plage U+0300–U+036F : après décomposition,
+// й = и + brève et ї = і + tréma — les retirer transformait
+// « большой » en « большои » (dictionnaire jamais trouvé, voix
+// qui prononce mal), et effaçait aussi les accents du français.
+const CYRILLIC_STRESS = /([\u0400-\u04FF])[\u0300\u0301]/g;
 
 /**
  * Retire les accents toniques didactiques (за́мок → замок).
@@ -18,7 +23,7 @@ const COMBINING_ACUTE = /[\u0300-\u036f]/g;
  * machine ne doit jamais les voir.
  */
 export function stripStress(s) {
-  return s.normalize('NFD').replace(COMBINING_ACUTE, '').normalize('NFC');
+  return s.normalize('NFD').replace(CYRILLIC_STRESS, '$1').normalize('NFC');
 }
 
 /** Forme canonique pour la recherche : sans accent tonique, minuscule, ё→е. */
@@ -97,16 +102,17 @@ export async function loadDict(lang) {
 
 /**
  * Cherche un mot : forme fléchie → lemme → définition.
- * @returns {{lemma:string, translation:string|null, grammar:string|null, found:boolean}}
+ * @returns {{lemma:string, display:string, translation:string|null, grammar:string|null, found:boolean}}
  */
 export async function lookup(word, lang) {
   const key = normalize(word, lang);
   const dict = await loadDict(lang);
   const lemma = dict.forms?.[key] || (dict.lemmas?.[key] ? key : null);
-  if (!lemma) return { lemma: key, translation: null, grammar: null, found: false };
+  if (!lemma) return { lemma: key, display: key, translation: null, grammar: null, found: false };
   const entry = dict.lemmas?.[lemma] || {};
   return {
     lemma,
+    display: entry.a || lemma,   // vedette avec accent tonique, pour l'affichage
     translation: entry.t || null,
     grammar: entry.g || null,
     found: !!entry.t,
@@ -127,9 +133,15 @@ export function voiceAvailable(lang) {
   return voices.some(v => v.lang.replace('_', '-').toLowerCase().startsWith(tag.slice(0, 2)));
 }
 
+// Jeton de lecture : un arrêt (ou une nouvelle lecture) l'invalide,
+// pour qu'un « fin » tardif émis par cancel() ne soit pas pris pour
+// la fin naturelle du texte.
+let speakToken = 0;
+
 /** Prononce un texte dans la langue cible, accents toniques retirés. */
 export function speak(text, lang, rate = 0.85) {
   if (!('speechSynthesis' in window)) return false;
+  speakToken++;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(stripStress(text));
   const tag = LANGS[lang]?.bcp47 || lang;
@@ -140,6 +152,40 @@ export function speak(text, lang, rate = 0.85) {
   if (v) u.voice = v;
   speechSynthesis.speak(u);
   return true;
+}
+
+/**
+ * Lit un texte entier, phrase par phrase. Une seule énorme
+ * utterance se coupe en route sur certains moteurs : la file de
+ * phrases est plus fiable et se laisse interrompre proprement.
+ * `onDone` est appelé à la fin naturelle de la lecture, pas à l'arrêt.
+ */
+export function speakText(text, lang, rate = 0.85, onDone) {
+  if (!('speechSynthesis' in window)) return false;
+  speechSynthesis.cancel();
+  const mine = ++speakToken;
+  const sentences = stripStress(text)
+    .split(/(?<=[.!?…»])\s+|\n+/)
+    .map(s => s.trim())
+    .filter(s => /[\p{L}]/u.test(s));
+  if (!sentences.length) return false;
+  const tag = LANGS[lang]?.bcp47 || lang;
+  const v = voices.find(v => v.lang.replace('_', '-').toLowerCase() === tag.toLowerCase())
+         || voices.find(v => v.lang.toLowerCase().startsWith(lang));
+  sentences.forEach((s, i) => {
+    const u = new SpeechSynthesisUtterance(s);
+    u.lang = tag;
+    u.rate = rate;
+    if (v) u.voice = v;
+    if (i === sentences.length - 1 && onDone) u.onend = () => { if (mine === speakToken) onDone(); };
+    speechSynthesis.speak(u);
+  });
+  return true;
+}
+
+export function stopSpeaking() {
+  speakToken++;
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
 }
 
 /* ---------------- Comparaison de prononciation ---------------- */

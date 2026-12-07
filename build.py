@@ -157,9 +157,17 @@ def main():
         dicts[lang] = json.loads(p.read_text(encoding='utf-8'))
     dicts_js = 'const __DICTS = ' + json.dumps(dicts, ensure_ascii=False) + ';'
 
+    # Même principe pour la bibliothèque de textes gradués.
+    catalogs = {}
+    for p in sorted((ROOT / 'data').glob('texts-*.json')):
+        lang = p.stem.replace('texts-', '')
+        catalogs[lang] = json.loads(p.read_text(encoding='utf-8'))
+    catalogs_js = 'const __TEXTS = ' + json.dumps(catalogs, ensure_ascii=False) + ';'
+
     bundle = (
         "const __m = {};\n"
         + dicts_js + "\n"
+        + catalogs_js + "\n"
         + "\n\n".join(chunks)
     )
 
@@ -172,6 +180,15 @@ def main():
     )
     if bundle == before:
         sys.exit("ERREUR : loadDict() introuvable — le bundle chargerait des dictionnaires vides.")
+
+    before = bundle
+    bundle = re.sub(
+        r"async function loadCatalog\(lang\)\s*\{.*?\n\}",
+        "async function loadCatalog(lang) {\n  return __TEXTS[lang] || { texts: [] };\n}",
+        bundle, count=1, flags=re.S,
+    )
+    if bundle == before:
+        sys.exit("ERREUR : loadCatalog() introuvable — le bundle n'aurait aucun texte.")
 
     # Le service worker n'a pas de sens dans un fichier unique déployé seul.
     bundle = re.sub(

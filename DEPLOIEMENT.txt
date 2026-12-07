@@ -1,0 +1,15 @@
+Mise à jour depuis l'iPhone
+===========================
+
+1. Ouvre dist/index.html (c'est l'app complète en un seul fichier :
+   code, styles, dictionnaires et les 10 textes).
+2. Copie tout son contenu.
+3. Sur github.com, dans le dépôt App-langues, ouvre index.html,
+   touche le crayon (Edit), remplace tout par ce que tu as copié,
+   puis Commit changes.
+
+Tes profils, mots et révisions sont conservés : ils vivent dans le
+téléphone (IndexedDB), pas dans le fichier.
+
+Les autres dossiers (js/, data/, …) sont la source modulaire, à garder
+pour les prochaines modifications. Voir README.md.

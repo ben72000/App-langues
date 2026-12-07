@@ -22,7 +22,7 @@ export async function openWord(word, at) {
   const existing = (await db.byIndex('vocab', 'byUserLemma', [state.user.id, key]))[0];
   // Le dictionnaire embarqué ne contient que des mots isolés.
   const dict = isPhrase
-    ? { lemma: key, translation: null, grammar: null, found: false }
+    ? { lemma: key, display: key, translation: null, grammar: null, found: false }
     : await lookup(word, lang);
   const sentence = state.text ? sentenceAt(state.text.content, +at) : '';
 
@@ -34,7 +34,7 @@ export async function openWord(word, at) {
       <div>
         ${isPhrase ? '<div class="k" style="margin-bottom:4px">Expression</div>' : ''}
         <div class="sheet__word">${esc(word)}</div>
-        ${!isPhrase && dict.lemma && dict.lemma !== key ? `<div class="sheet__lemma">forme de <b>${esc(dict.lemma)}</b></div>` : ''}
+        ${!isPhrase && dict.lemma && dict.lemma !== key ? `<div class="sheet__lemma">forme de <b>${esc(dict.display || dict.lemma)}</b></div>` : ''}
       </div>
       <div class="row" style="gap:6px">
         <button class="btn btn--sm btn--ghost" data-action="speak" data-text="${esc(word)}" aria-label="Écouter">♪</button>

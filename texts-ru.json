@@ -1,0 +1,657 @@
+{
+ "lang": "ru",
+ "texts": [
+  {
+   "id": "ru-a1-01",
+   "level": "A1",
+   "title": "Меня́ зову́т Пьер",
+   "topic": "Se présenter",
+   "content": "Приве́т! Меня́ зову́т Пьер. Я францу́з, я из Лио́на. Мне три́дцать лет. Сейча́с я живу́ в Санкт-Петербу́рге.\n\nЯ рабо́таю в ба́нке. Моя́ рабо́та интере́сная, но тру́дная. Ве́чером я учу́ ру́сский язы́к. Ру́сский язы́к краси́вый, но непросто́й.\n\nУ меня́ есть подру́га. Её зову́т А́нна. Она́ ру́сская. А́нна говори́т по-францу́зски, а я говорю́ по-ру́сски. Немно́го!",
+   "translation": [
+    "Salut ! Je m'appelle Pierre. Je suis français, je viens de Lyon. J'ai trente ans. En ce moment, j'habite à Saint-Pétersbourg.",
+    "Je travaille dans une banque. Mon travail est intéressant, mais difficile. Le soir, j'apprends le russe. Le russe est une belle langue, mais pas simple.",
+    "J'ai une copine. Elle s'appelle Anna. Elle est russe. Anna parle français, et moi je parle russe. Un peu !"
+   ],
+   "notes": [
+    {
+     "title": "Меня зовут…",
+     "body": "Littéralement « on m'appelle… ». Меня est l'accusatif de я. Même tournure pour les autres : Её зовут Анна, Его зовут Пьер."
+    },
+    {
+     "title": "Pas de verbe « être » au présent",
+     "body": "Я француз = je (suis) français. Она русская = elle (est) russe. Le verbe est simplement sous-entendu."
+    },
+    {
+     "title": "L'âge au datif",
+     "body": "Мне тридцать лет = « à moi, trente ans ». Мне est le datif de я."
+    },
+    {
+     "title": "Avoir : у меня есть",
+     "body": "Le russe n'a pas de verbe « avoir » courant : у меня есть подруга = « chez moi, il y a une copine »."
+    },
+    {
+     "title": "Le lieu : в + prépositionnel",
+     "body": "в Петербурге, в банке : la terminaison devient -е pour dire où l'on est."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Отку́да Пьер?",
+     "options": [
+      "Из Лио́на",
+      "Из Пари́жа",
+      "Из Москвы́"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "Где он рабо́тает?",
+     "options": [
+      "В ба́нке",
+      "В шко́ле",
+      "В кафе́"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "Кто А́нна?",
+     "options": [
+      "Подру́га Пье́ра",
+      "Сестра́ Пье́ра",
+      "Его́ учи́тельница"
+     ],
+     "answer": 0
+    }
+   ]
+  },
+  {
+   "id": "ru-a1-02",
+   "level": "A1",
+   "title": "Семья́ Пье́ра",
+   "topic": "La famille",
+   "content": "У Пье́ра небольша́я семья́. Его́ роди́тели живу́т во Фра́нции. Па́па — инжене́р, а ма́ма — врач. Они́ уже́ не рабо́тают, они́ на пе́нсии.\n\nУ Пье́ра есть сестра́. Её зову́т Мари́. Ей два́дцать пять лет. Она́ студе́нтка и у́чится в Пари́же. Мари́ лю́бит му́зыку и игра́ет на гита́ре.\n\nЕщё у них есть пёс. Его́ зову́т Рекс. Он ста́рый, но о́чень весёлый. Пьер ча́сто звони́т роди́телям и спра́шивает: «Как дела́? Как Рекс?»",
+   "translation": [
+    "Pierre a une petite famille. Ses parents vivent en France. Son père est ingénieur et sa mère est médecin. Ils ne travaillent plus, ils sont à la retraite.",
+    "Pierre a une sœur. Elle s'appelle Marie. Elle a vingt-cinq ans. Elle est étudiante et fait ses études à Paris. Marie aime la musique et joue de la guitare.",
+    "Ils ont aussi un chien. Il s'appelle Rex. Il est vieux, mais très joyeux. Pierre appelle souvent ses parents et demande : « Comment ça va ? Comment va Rex ? »"
+   ],
+   "notes": [
+    {
+     "title": "Его, её, их : invariables",
+     "body": "Ces possessifs ne changent jamais : его родители (ses parents à lui), её брат (son frère à elle)."
+    },
+    {
+     "title": "Le tiret à la place de « être »",
+     "body": "Entre deux noms, on écrit un tiret : Папа — инженер."
+    },
+    {
+     "title": "Учиться",
+     "body": "Verbe en -ся : я учусь, она учится = faire ses études. Ne pas confondre avec учить (apprendre quelque chose)."
+    },
+    {
+     "title": "Играть на + prépositionnel",
+     "body": "Pour un instrument : играть на гитаре, на пианино."
+    },
+    {
+     "title": "Звонить + datif",
+     "body": "On téléphone « à » quelqu'un : звонит родителям (datif pluriel en -ям)."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Где живу́т роди́тели Пье́ра?",
+     "options": [
+      "Во Фра́нции",
+      "В Росси́и",
+      "В Ита́лии"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "Кто ма́ма Пье́ра?",
+     "options": [
+      "Врач",
+      "Инжене́р",
+      "Студе́нтка"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "На чём игра́ет Мари́?",
+     "options": [
+      "На гита́ре",
+      "На пиани́но",
+      "На скри́пке"
+     ],
+     "answer": 0
+    }
+   ]
+  },
+  {
+   "id": "ru-a1-03",
+   "level": "A1",
+   "title": "В кафе́",
+   "topic": "Commander au café",
+   "content": "Суббо́та, у́тро. Пьер и А́нна сидя́т в кафе́ на Не́вском проспе́кте.\n\n— До́брое у́тро! Что вы бу́дете? — спра́шивает официа́нтка.\n\n— Мне, пожа́луйста, ко́фе с молоко́м и круасса́н, — отвеча́ет Пьер.\n\n— А мне чай с лимо́ном и блины́ со смета́ной, — говори́т А́нна.\n\n— Хорошо́. Что́-нибудь ещё?\n\n— Нет, спаси́бо. Э́то всё.\n\nПото́м Пьер про́сит счёт. Ко́фе, чай, круасса́н и блины́ сто́ят семьсо́т рубле́й. Пьер пла́тит ка́ртой.\n\n— Ко́фе здесь о́чень вку́сный! — говори́т он. А́нна улыба́ется: — А блины́ ещё вкусне́е.",
+   "translation": [
+    "Samedi matin. Pierre et Anna sont assis dans un café sur la perspective Nevski.",
+    "— Bonjour ! Qu'est-ce que vous prendrez ? demande la serveuse.",
+    "— Pour moi, s'il vous plaît, un café au lait et un croissant, répond Pierre.",
+    "— Et pour moi, un thé au citron et des blinis à la crème fraîche, dit Anna.",
+    "— Très bien. Autre chose ?",
+    "— Non, merci. Ce sera tout.",
+    "Ensuite, Pierre demande l'addition. Le café, le thé, le croissant et les blinis coûtent sept cents roubles. Pierre paie par carte.",
+    "— Le café est très bon ici ! dit-il. Anna sourit : — Et les blinis sont encore meilleurs."
+   ],
+   "notes": [
+    {
+     "title": "Commander : мне…",
+     "body": "Мне (datif de я) = « pour moi ». Мне кофе, пожалуйста. Что вы будете ? = qu'est-ce que vous prendrez ?"
+    },
+    {
+     "title": "С + instrumental",
+     "body": "« Avec » : кофе с молоком, чай с лимоном, блины со сметаной (со devant certains groupes de consonnes)."
+    },
+    {
+     "title": "Кофе est masculin",
+     "body": "Malgré sa terminaison en -е : кофе вкусный, et non вкусное."
+    },
+    {
+     "title": "Payer par carte",
+     "body": "Платить картой : l'instrumental sert à dire le moyen."
+    },
+    {
+     "title": "Le comparatif",
+     "body": "вкусный → вкуснее (plus bon, meilleur). Ещё вкуснее = encore meilleur."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Где Пьер и А́нна?",
+     "options": [
+      "В кафе́",
+      "В магази́не",
+      "В ба́нке"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "Что пьёт А́нна?",
+     "options": [
+      "Чай с лимо́ном",
+      "Ко́фе с молоко́м",
+      "Сок"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "Ско́лько сто́ит за́втрак?",
+     "options": [
+      "Семьсо́т рубле́й",
+      "Сто рубле́й",
+      "Пятьсо́т рубле́й"
+     ],
+     "answer": 0
+    }
+   ]
+  },
+  {
+   "id": "ru-a1-04",
+   "level": "A1",
+   "title": "Мой день",
+   "topic": "La routine",
+   "content": "Обы́чно я встаю́ в семь часо́в. Снача́ла я принима́ю душ, пото́м за́втракаю. На за́втрак я ем ка́шу и пью ко́фе.\n\nВ во́семь часо́в я выхожу́ из до́ма. Я е́ду на рабо́ту на метро́. Доро́га занима́ет два́дцать мину́т. В метро́ я чита́ю и́ли слу́шаю му́зыку.\n\nЯ рабо́таю с девяти́ до шести́. Днём я обе́даю с колле́гами в столо́вой.\n\nВе́чером я гото́влю у́жин, а пото́м занима́юсь ру́сским языко́м. Я ложу́сь спать в оди́ннадцать часо́в. Иногда́ по́зже!",
+   "translation": [
+    "D'habitude, je me lève à sept heures. D'abord je prends une douche, ensuite je prends mon petit-déjeuner. Au petit-déjeuner, je mange du porridge et je bois du café.",
+    "À huit heures, je sors de chez moi. Je vais au travail en métro. Le trajet prend vingt minutes. Dans le métro, je lis ou j'écoute de la musique.",
+    "Je travaille de neuf heures à six heures. Dans la journée, je déjeune avec mes collègues à la cantine.",
+    "Le soir, je prépare le dîner, puis je travaille mon russe. Je me couche à onze heures. Parfois plus tard !"
+   ],
+   "notes": [
+    {
+     "title": "Вставать : я встаю",
+     "body": "Les verbes en -авать perdent le -ва- au présent : вставать → я встаю, ты встаёшь."
+    },
+    {
+     "title": "Есть et пить",
+     "body": "Deux verbes irréguliers à connaître : я ем (je mange), я пью (je bois)."
+    },
+    {
+     "title": "Идти ou ехать ?",
+     "body": "Идти = aller à pied ; ехать = aller en transport : я еду на метро."
+    },
+    {
+     "title": "Dire l'heure",
+     "body": "в семь часов (à sept heures) ; с девяти до шести (de neuf à six : génitif après с et до)."
+    },
+    {
+     "title": "Заниматься + instrumental",
+     "body": "заниматься русским языком = travailler, pratiquer le russe."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Когда́ Пьер встаёт?",
+     "options": [
+      "В семь часо́в",
+      "В во́семь часо́в",
+      "В де́вять часо́в"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "Как он е́дет на рабо́ту?",
+     "options": [
+      "На метро́",
+      "На авто́бусе",
+      "На такси́"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "Что он де́лает ве́чером?",
+     "options": [
+      "Занима́ется ру́сским языко́м",
+      "Рабо́тает в ба́нке",
+      "Игра́ет на гита́ре"
+     ],
+     "answer": 0
+    }
+   ]
+  },
+  {
+   "id": "ru-a2-01",
+   "level": "A2",
+   "title": "В магази́не",
+   "topic": "Faire les courses",
+   "content": "В суббо́ту ве́чером к Пье́ру приду́т друзья́. Он хо́чет пригото́вить у́жин, поэ́тому у́тром идёт в магази́н. В карма́не у него́ спи́сок поку́пок.\n\nВ спи́ске: буха́нка хле́ба, килогра́мм помидо́ров, две буты́лки вина́, пять я́блок и кусо́к сы́ра. Ещё ну́жно купи́ть пече́нье к ча́ю.\n\n— Ско́лько сто́ит э́тот сыр? — спра́шивает Пьер продавца́.\n\n— Четы́реста рубле́й за килогра́мм.\n\n— Да́йте, пожа́луйста, полкило́.\n\nНа ка́ссе Пьер ви́дит, что забы́л паке́т. Он покупа́ет паке́т за де́сять рубле́й и пла́тит две ты́сячи три́ста рубле́й.\n\nДо́ма он открыва́ет холоди́льник и понима́ет: молока́ нет! Придётся идти́ ещё раз.",
+   "translation": [
+    "Samedi soir, des amis viendront chez Pierre. Il veut préparer le dîner, alors le matin il va au magasin. Dans sa poche, il a une liste de courses.",
+    "Sur la liste : une miche de pain, un kilo de tomates, deux bouteilles de vin, cinq pommes et un morceau de fromage. Il faut aussi acheter des biscuits pour le thé.",
+    "— Combien coûte ce fromage ? demande Pierre au vendeur.",
+    "— Quatre cents roubles le kilo.",
+    "— Donnez-m'en un demi-kilo, s'il vous plaît.",
+    "À la caisse, Pierre voit qu'il a oublié son sac. Il achète un sac pour dix roubles et paie deux mille trois cents roubles.",
+    "À la maison, il ouvre le frigo et comprend : il n'y a pas de lait ! Il va falloir y retourner."
+   ],
+   "notes": [
+    {
+     "title": "Génitif après une quantité",
+     "body": "килограмм помидоров, бутылка вина, кусок сыра, список покупок : ce qui est mesuré se met au génitif."
+    },
+    {
+     "title": "2, 3, 4 ou 5 et plus ?",
+     "body": "Après 2, 3, 4 : génitif singulier (две бутылки). À partir de 5 : génitif pluriel (пять яблок)."
+    },
+    {
+     "title": "Нет + génitif",
+     "body": "L'absence se dit au génitif : молока нет = il n'y a pas de lait."
+    },
+    {
+     "title": "К + datif",
+     "body": "к Пьеру = chez Pierre (direction) ; печенье к чаю = des biscuits pour accompagner le thé."
+    },
+    {
+     "title": "Придётся + infinitif",
+     "body": "= il va falloir (à contrecœur). Придётся идти ещё раз."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Почему́ Пьер идёт в магази́н?",
+     "options": [
+      "К нему́ приду́т друзья́",
+      "Он рабо́тает там",
+      "Он хо́чет пить ко́фе"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "Ско́лько буты́лок вина́ в спи́ске?",
+     "options": [
+      "Две",
+      "Пять",
+      "Одна́"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "Чего́ нет в холоди́льнике?",
+     "options": [
+      "Молока́",
+      "Сы́ра",
+      "Хле́ба"
+     ],
+     "answer": 0
+    }
+   ]
+  },
+  {
+   "id": "ru-a2-02",
+   "level": "A2",
+   "title": "Выходны́е в Москве́",
+   "topic": "Raconter au passé",
+   "content": "В про́шлые выходны́е Пьер и А́нна е́здили в Москву́. Они́ се́ли на по́езд «Сапса́н» в семь утра́, а в оди́ннадцать уже́ гуля́ли по Москве́.\n\nСнача́ла они́ пошли́ на Кра́сную пло́щадь. Пого́да была́ прекра́сная, свети́ло со́лнце. Пьер сде́лал мно́го фотогра́фий.\n\nПото́м они́ обе́дали в ма́леньком грузи́нском рестора́не. А́нна заказа́ла хачапу́ри, а Пьер попро́бовал хинка́ли. Бы́ло о́чень вку́сно!\n\nВе́чером они́ ходи́ли в Большо́й теа́тр на бале́т «Лебеди́ное о́зеро». Пьер не всё по́нял в сюже́те, но му́зыка ему́ о́чень понра́вилась.\n\nВ воскресе́нье ве́чером они́ верну́лись домо́й. Пьер о́чень уста́л, но был сча́стлив.",
+   "translation": [
+    "Le week-end dernier, Pierre et Anna sont allés à Moscou. Ils ont pris le train « Sapsan » à sept heures du matin, et à onze heures ils se promenaient déjà dans Moscou.",
+    "D'abord, ils sont allés sur la place Rouge. Il faisait un temps magnifique, le soleil brillait. Pierre a pris beaucoup de photos.",
+    "Ensuite, ils ont déjeuné dans un petit restaurant géorgien. Anna a commandé un khatchapouri, et Pierre a goûté des khinkalis. C'était très bon !",
+    "Le soir, ils sont allés au théâtre Bolchoï voir le ballet « Le Lac des cygnes ». Pierre n'a pas tout compris à l'intrigue, mais la musique lui a beaucoup plu.",
+    "Dimanche soir, ils sont rentrés à la maison. Pierre était très fatigué, mais heureux."
+   ],
+   "notes": [
+    {
+     "title": "Le passé",
+     "body": "Une seule forme, accordée en genre et en nombre : был (il), была (elle), было (neutre), были (pluriel)."
+    },
+    {
+     "title": "Ездили, ходили = aller-retour",
+     "body": "Au passé, ездить / ходить décrivent un aller et retour complet : они ездили в Москву = ils sont allés à Moscou (et en sont revenus)."
+    },
+    {
+     "title": "Les deux aspects",
+     "body": "Perfectif pour une action accomplie : пошли, сделал, заказала, попробовал. Imperfectif pour une activité ou un décor : гуляли, обедали, светило солнце."
+    },
+    {
+     "title": "Нравиться",
+     "body": "Ce qui plaît est le sujet ; la personne est au datif : музыка ему понравилась."
+    },
+    {
+     "title": "Direction ou lieu ?",
+     "body": "в Москву (accusatif : on y va) / в Москве (prépositionnel : on y est)."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Как они́ е́хали в Москву́?",
+     "options": [
+      "На по́езде",
+      "На маши́не",
+      "На самолёте"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "Что заказа́ла А́нна?",
+     "options": [
+      "Хачапу́ри",
+      "Хинка́ли",
+      "Блины́"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "Что понра́вилось Пье́ру в теа́тре?",
+     "options": [
+      "Му́зыка",
+      "Сюже́т",
+      "Рестора́н"
+     ],
+     "answer": 0
+    }
+   ]
+  },
+  {
+   "id": "ru-a2-03",
+   "level": "A2",
+   "title": "Как пройти́ к Эрмита́жу?",
+   "topic": "Demander son chemin",
+   "content": "Пьер и́щет Эрмита́ж. Он выхо́дит из метро́ и не понима́ет, куда́ идти́. Он спра́шивает же́нщину:\n\n— Извини́те, как пройти́ к Эрмита́жу?\n\n— Э́то недалеко́. Иди́те пря́мо по Не́вскому проспе́кту до конца́. Пото́м поверни́те напра́во, пройди́те под а́ркой, и вы уви́дите Дворцо́вую пло́щадь. Эрмита́ж — э́то большо́е зелёное зда́ние.\n\n— А мо́жно дойти́ пешко́м?\n\n— Коне́чно! Мину́т пятна́дцать, не бо́льше.\n\nПьер благодари́т же́нщину и идёт по Не́вскому. По доро́ге он захо́дит в кни́жный магази́н «Дом кни́ги» и покупа́ет ка́рту го́рода. Тепе́рь он не заблу́дится!",
+   "translation": [
+    "Pierre cherche l'Ermitage. Il sort du métro et ne comprend pas où aller. Il demande à une femme :",
+    "— Excusez-moi, comment aller à l'Ermitage ?",
+    "— Ce n'est pas loin. Allez tout droit sur la perspective Nevski jusqu'au bout. Ensuite tournez à droite, passez sous l'arche, et vous verrez la place du Palais. L'Ermitage, c'est le grand bâtiment vert.",
+    "— Et on peut y aller à pied ?",
+    "— Bien sûr ! Un quart d'heure environ, pas plus.",
+    "Pierre remercie la femme et marche sur la perspective Nevski. En chemin, il entre dans la librairie « Dom Knigi » et achète un plan de la ville. Maintenant, il ne se perdra plus !"
+   ],
+   "notes": [
+    {
+     "title": "Les préfixes de mouvement",
+     "body": "пройти (se rendre, passer), дойти (atteindre), зайти (entrer en passant), выходить (sortir), перейти (traverser)."
+    },
+    {
+     "title": "Как пройти к… ?",
+     "body": "La question type pour demander son chemin à pied, suivie du datif : к Эрмитажу."
+    },
+    {
+     "title": "L'impératif poli",
+     "body": "On ajoute -те : идите, поверните, пройдите."
+    },
+    {
+     "title": "По + datif",
+     "body": "Le long de, sur : идти по Невскому проспекту."
+    },
+    {
+     "title": "« Environ »",
+     "body": "En plaçant le nom avant le nombre : минут пятнадцать = une quinzaine de minutes."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Что и́щет Пьер?",
+     "options": [
+      "Эрмита́ж",
+      "Метро́",
+      "Кни́жный магази́н"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "Како́го цве́та Эрмита́ж?",
+     "options": [
+      "Зелёного",
+      "Кра́сного",
+      "Бе́лого"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "Что покупа́ет Пьер?",
+     "options": [
+      "Ка́рту го́рода",
+      "Биле́т в музе́й",
+      "Кни́гу о Росси́и"
+     ],
+     "answer": 0
+    }
+   ]
+  },
+  {
+   "id": "ru-b1-01",
+   "level": "B1",
+   "title": "Пе́рвый снег",
+   "topic": "L'hiver russe",
+   "content": "В э́том году́ пе́рвый снег вы́пал в конце́ октября́. Когда́ Пьер просну́лся, он посмотре́л в окно́ и не узна́л у́лицу: кры́ши, маши́ны, дере́вья — всё ста́ло бе́лым.\n\nВо Фра́нции, в Лио́не, снег идёт ре́дко, и обы́чно он та́ет уже́ к обе́ду. А здесь, как сказа́ли ему́ колле́ги, он пролежи́т до ма́рта, а мо́жет быть, и до апре́ля.\n\nПьер бы́стро оде́лся и вы́шел на у́лицу. Бы́ло ти́хо, как бу́дто го́род ещё спал. Под нога́ми скрипе́л снег, а де́ти во дворе́ уже́ лепи́ли снегови́ка.\n\nПо доро́ге на рабо́ту он купи́л себе́ тёплую ша́пку и перча́тки. Продаве́ц улыбну́лся: «Пра́вильно! Без ша́пки зимо́й у нас нельзя́».\n\nВе́чером А́нна сказа́ла ему́, что настоя́щая зима́ ещё не начала́сь. «Подожди́ до января́, — засмея́лась она́. — Вот тогда́ ты поймёшь, что тако́е ру́сский моро́з».",
+   "translation": [
+    "Cette année, la première neige est tombée fin octobre. Quand Pierre s'est réveillé, il a regardé par la fenêtre et n'a pas reconnu la rue : les toits, les voitures, les arbres — tout était devenu blanc.",
+    "En France, à Lyon, il neige rarement, et d'habitude la neige fond dès midi. Mais ici, comme le lui ont dit ses collègues, elle restera jusqu'en mars, et peut-être même jusqu'en avril.",
+    "Pierre s'est vite habillé et est sorti. Tout était calme, comme si la ville dormait encore. La neige crissait sous ses pieds, et dans la cour les enfants faisaient déjà un bonhomme de neige.",
+    "Sur le chemin du travail, il s'est acheté un bonnet chaud et des gants. Le vendeur a souri : « Bien vu ! Chez nous, l'hiver, on ne peut pas sortir sans bonnet. »",
+    "Le soir, Anna lui a dit que le vrai hiver n'avait pas encore commencé. « Attends janvier, a-t-elle dit en riant. Là, tu comprendras ce qu'est le froid russe. »"
+   ],
+   "notes": [
+    {
+     "title": "Une suite d'actions : perfectif",
+     "body": "проснулся, посмотрел, оделся, вышел : chaque action est terminée avant la suivante."
+    },
+    {
+     "title": "Le décor : imperfectif",
+     "body": "было тихо, скрипел снег, дети лепили : ce qui se passait autour, sans début ni fin marqués."
+    },
+    {
+     "title": "Стать + instrumental",
+     "body": "всё стало белым = tout est devenu blanc."
+    },
+    {
+     "title": "Без + génitif ; нельзя",
+     "body": "без шапки = sans bonnet. Нельзя = c'est interdit / impossible."
+    },
+    {
+     "title": "Le futur perfectif",
+     "body": "Il se forme avec les terminaisons du présent : пролежит (restera), поймёшь (tu comprendras)."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Когда́ вы́пал пе́рвый снег?",
+     "options": [
+      "В конце́ октября́",
+      "В январе́",
+      "В ма́рте"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "Что купи́л Пьер?",
+     "options": [
+      "Ша́пку и перча́тки",
+      "Пальто́",
+      "Сапоги́"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "Что сказа́ла А́нна?",
+     "options": [
+      "Настоя́щая зима́ ещё не начала́сь",
+      "Снег ско́ро раста́ет",
+      "В Лио́не холодне́е"
+     ],
+     "answer": 0
+    }
+   ]
+  },
+  {
+   "id": "ru-b1-02",
+   "level": "B1",
+   "title": "Письмо́ ба́бушке",
+   "topic": "Écrire une lettre",
+   "content": "Дорога́я Ве́ра Петро́вна!\n\nПишу́ Вам пе́рвое письмо́ по-ру́сски, поэ́тому, пожа́луйста, не суди́те стро́го за оши́бки. А́нна мне, коне́чно, помога́ла, но то́лько немно́го.\n\nСпаси́бо Вам большо́е за посы́лку. Варе́нье из чёрной сморо́дины — са́мое вку́сное, кото́рое я когда́-нибудь про́бовал. Мы еди́м его́ ка́ждое у́тро с блина́ми, кото́рые тепе́рь гото́вит не то́лько А́нна, но и я.\n\nУ нас всё хорошо́. Я мно́го рабо́таю, а по вечера́м занима́юсь ру́сским. Мой преподава́тель говори́т, что я сде́лал больши́е успе́хи, хотя́ падежи́ для меня́ до сих по́р остаю́тся настоя́щей зага́дкой.\n\nЛе́том мы обяза́тельно прие́дем к Вам в Но́вгород. А́нна обеща́ла показа́ть мне Ваш сад и ре́ку, о кото́рой она́ так мно́го расска́зывала.\n\nБереги́те себя́! Обнима́ю Вас,\nВаш Пьер",
+   "translation": [
+    "Chère Vera Petrovna,",
+    "Je vous écris ma première lettre en russe, alors, s'il vous plaît, ne me jugez pas trop sévèrement pour les fautes. Anna m'a aidé, bien sûr, mais seulement un peu.",
+    "Merci beaucoup pour le colis. La confiture de cassis est la meilleure que j'aie jamais goûtée. Nous la mangeons chaque matin avec des blinis, que maintenant ce n'est plus seulement Anna qui prépare, mais moi aussi.",
+    "Chez nous, tout va bien. Je travaille beaucoup et, le soir, je fais du russe. Mon professeur dit que j'ai fait de gros progrès, même si les cas restent encore pour moi un vrai mystère.",
+    "Cet été, nous viendrons sans faute vous voir à Novgorod. Anna m'a promis de me montrer votre jardin et la rivière dont elle m'a tant parlé.",
+    "Prenez soin de vous ! Je vous embrasse,\nVotre Pierre"
+   ],
+   "notes": [
+    {
+     "title": "Le vouvoiement écrit",
+     "body": "Dans une lettre, Вы et ses formes prennent une majuscule : Вам, Вас, Ваш."
+    },
+    {
+     "title": "Который",
+     "body": "S'accorde en genre et en nombre avec le mot qu'il remplace, mais prend le cas de son rôle dans la relative : варенье…, которое ; блинами, которые ; реку, о которой."
+    },
+    {
+     "title": "Le superlatif",
+     "body": "самый + adjectif : самое вкусное = le meilleur."
+    },
+    {
+     "title": "Не только…, но и…",
+     "body": "= non seulement…, mais aussi… : не только Анна, но и я."
+    },
+    {
+     "title": "Оставаться + instrumental",
+     "body": "падежи остаются загадкой = les cas restent un mystère."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Кому́ пи́шет Пьер?",
+     "options": [
+      "Ба́бушке А́нны",
+      "Свое́й ма́ме",
+      "Преподава́телю"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "Что присла́ла Ве́ра Петро́вна?",
+     "options": [
+      "Варе́нье",
+      "Блины́",
+      "Кни́гу"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "Что тру́дно для Пье́ра?",
+     "options": [
+      "Падежи́",
+      "Произноше́ние",
+      "Бу́квы"
+     ],
+     "answer": 0
+    }
+   ]
+  },
+  {
+   "id": "ru-b1-03",
+   "level": "B1",
+   "title": "Заче́м мне ру́сский",
+   "topic": "Donner son avis",
+   "content": "Меня́ ча́сто спра́шивают, заче́м францу́зу ру́сский язы́к. Ведь англи́йский зна́ют почти́ все, а ру́сский счита́ется одни́м из са́мых тру́дных языко́в в ми́ре.\n\nЧе́стно говоря́, снача́ла я учи́л его́ из любопы́тства. Мне нра́вились ру́сские рома́ны, и мне хоте́лось прочита́ть хотя́ бы оди́н из них в оригина́ле. Пото́м я перее́хал в Петербу́рг, и язы́к стал необходи́мостью.\n\nЕ́сли бы я не учи́л ру́сский, я бы никогда́ не познако́мился с А́нной и не по́нял бы мно́гого в э́той стране́. Язы́к — э́то не про́сто грамма́тика. Э́то ключ к лю́дям, к их ю́мору, к их привы́чкам.\n\nКоне́чно, тру́дности никуда́ не де́лись. Я до сих по́р пу́таю глаго́лы движе́ния, а иногда́ ста́влю ударе́ние не туда́, и все смею́тся. Но я уже́ не бою́сь ошиба́ться.\n\nМой сове́т тем, кто то́лько начина́ет: чита́йте ка́ждый день, хотя́ бы немно́го, и не бо́йтесь говори́ть. Оши́бки — э́то часть пути́.",
+   "translation": [
+    "On me demande souvent à quoi sert le russe à un Français. Après tout, presque tout le monde parle anglais, et le russe passe pour l'une des langues les plus difficiles au monde.",
+    "À vrai dire, au début, je l'apprenais par curiosité. J'aimais les romans russes, et j'avais envie d'en lire au moins un dans le texte original. Puis j'ai déménagé à Pétersbourg, et la langue est devenue une nécessité.",
+    "Si je n'avais pas appris le russe, je n'aurais jamais rencontré Anna et je n'aurais pas compris beaucoup de choses dans ce pays. Une langue, ce n'est pas seulement de la grammaire. C'est une clé pour accéder aux gens, à leur humour, à leurs habitudes.",
+    "Bien sûr, les difficultés n'ont pas disparu. Je confonds encore les verbes de mouvement, et parfois je mets l'accent tonique au mauvais endroit, et tout le monde rit. Mais je n'ai plus peur de me tromper.",
+    "Mon conseil à ceux qui débutent : lisez chaque jour, ne serait-ce qu'un peu, et n'ayez pas peur de parler. Les erreurs font partie du chemin."
+   ],
+   "notes": [
+    {
+     "title": "Le conditionnel",
+     "body": "Если бы + passé…, бы + passé : Если бы я не учил русский, я бы не познакомился с Анной."
+    },
+    {
+     "title": "Мне хотелось",
+     "body": "Хотеться est impersonnel : la personne est au datif. Мне хотелось = j'avais envie."
+    },
+    {
+     "title": "Считаться + instrumental",
+     "body": "русский считается одним из самых трудных языков = passe pour l'une des langues les plus difficiles."
+    },
+    {
+     "title": "Бояться",
+     "body": "Suivi d'un infinitif (не боюсь ошибаться) ou d'un génitif (бояться мороза)."
+    },
+    {
+     "title": "Тем, кто…",
+     "body": "= à ceux qui… Тот se décline (ici au datif) et кто reste au singulier."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Почему́ Пьер снача́ла учи́л ру́сский?",
+     "options": [
+      "Из любопы́тства",
+      "Для рабо́ты",
+      "Из-за́ А́нны"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "Что Пьер до сих по́р пу́тает?",
+     "options": [
+      "Глаго́лы движе́ния",
+      "Бу́квы",
+      "Чи́сла"
+     ],
+     "answer": 0
+    },
+    {
+     "q": "Како́й сове́т даёт Пьер?",
+     "options": [
+      "Чита́ть ка́ждый день",
+      "Смотре́ть фи́льмы",
+      "Молча́ть"
+     ],
+     "answer": 0
+    }
+   ]
+  }
+ ]
+}

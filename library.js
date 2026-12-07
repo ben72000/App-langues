@@ -7,24 +7,38 @@ import * as db from '../db.js';
 import { LANGS, tokenize, normalize } from '../lang.js';
 import { state, $, esc, toast } from '../state.js';
 import { pickBinaryFile, extractPdfText, extractDocxText } from '../files.js';
+import { loadCatalog, catalogText } from '../catalog.js';
+import { renderExtras } from './reader-extras.js';
 
 export async function viewLibrary() {
   const texts = (await db.byIndex('texts', 'byUser', state.user.id))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const catalog = (await loadCatalog(state.user.target)).texts || [];
+  const readFromCat = texts.filter(t => t.catalogId && t.readAt).length;
   $('#view').innerHTML = `
     <h2 class="h">Textes</h2>
     <p class="sub">Colle un article, un extrait de livre, un message. Chaque texte devient une source de mots.</p>
+    ${catalog.length ? `
+      <button class="card card--link card--lib" data-action="open-catalog">
+        <div class="card__title">Bibliothèque · ${catalog.length} textes par niveau</div>
+        <div class="card__meta">
+          <span>${[...new Set(catalog.map(c => c.level))].join(' → ')}</span>
+          <span>audio, traduction, grammaire, questions</span>
+          ${readFromCat ? `<span>${readFromCat} lu${readFromCat > 1 ? 's' : ''}</span>` : ''}
+        </div>
+      </button>` : ''}
     <button class="btn btn--primary btn--wide" data-action="new-text">Ajouter un texte</button>
     <hr class="hr">
     ${texts.length ? texts.map(t => `
       <button class="card card--link" data-open-text="${esc(t.id)}">
-        <div class="card__title">${esc(t.title)}</div>
+        <div class="card__title">${t.level ? `<span class="lvl lvl--${esc(t.level)}">${esc(t.level)}</span> ` : ''}${esc(t.title)}</div>
         <div class="card__meta">
           <span>${t.wordCount} mots</span>
           <span>${new Date(t.createdAt).toLocaleDateString('fr-FR')}</span>
+          ${t.readAt ? '<span class="lvl-status is-done">✓ lu</span>' : ''}
         </div>
       </button>`).join('')
-      : `<div class="empty"><b>Rien à lire pour l'instant</b>Ajoute un premier texte pour commencer à collecter du vocabulaire.</div>`}`;
+      : `<div class="empty"><b>Rien à lire pour l'instant</b>${catalog.length ? 'Ouvre la bibliothèque ou ajoute' : 'Ajoute'} un premier texte pour commencer à collecter du vocabulaire.</div>`}`;
 }
 
 export function viewNewText() {
@@ -90,6 +104,18 @@ export async function saveText() {
 export async function viewReader(id) {
   const t = await db.get('texts', id);
   if (!t) { location.hash = '#/library'; return; }
+
+  // Texte du catalogue : le contenu fait foi côté catalogue, pour qu'une
+  // correction livrée avec une mise à jour arrive aussi dans les profils.
+  // Sans risque pour les mots déjà enregistrés : `contexts` garde la
+  // phrase elle-même, pas une position dans le texte.
+  const c = t.catalogId ? await catalogText(state.user.target, t.catalogId) : null;
+  if (c && c.content !== t.content) {
+    t.content = c.content;
+    t.title = c.title;
+    t.wordCount = (c.content.match(/[\p{L}\p{M}]+/gu) || []).length;
+    await db.put('texts', t);
+  }
   state.text = t;
 
   const vocab = await db.byIndex('vocab', 'byUser', state.user.id);
@@ -151,15 +177,17 @@ export async function viewReader(id) {
 
   $('#view').innerHTML = `
     <div class="reader__bar">
-      <button class="btn btn--sm btn--ghost" data-action="back-library">‹</button>
+      <button class="btn btn--sm btn--ghost" data-action="${t.catalogId ? 'open-catalog' : 'back-library'}">‹</button>
       <span class="reader__title">${esc(t.title)}</span>
+      <button class="btn btn--sm btn--ghost" id="listen-btn" data-action="listen">${state.listening ? '■ Arrêter' : '♪ Écouter'}</button>
       <span class="reader__size">
         <button class="btn btn--sm btn--ghost" data-size="-1">A−</button>
         <button class="btn btn--sm btn--ghost" data-size="1">A+</button>
       </span>
     </div>
     <p class="sub reader__hint">Touche un mot. Appui long puis glisse pour enregistrer une expression entière.</p>
-    <div class="reader__text" id="reader" style="font-size:${state.readerSize}px">${html}</div>`;
+    <div class="reader__text" id="reader" style="font-size:${state.readerSize}px">${html}</div>
+    <div id="extras" class="extras">${renderExtras(t, c)}</div>`;
 
   attachSelection();
 }

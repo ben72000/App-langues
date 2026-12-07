@@ -29,10 +29,14 @@ js/
   files.js            extraction de texte depuis PDF et Word
   speech.js           micro + reconnaissance vocale (locale et Groq)
   router.js           hash de l'URL -> écran
+  catalog.js          bibliothèque de textes gradués (data/texts-xx.json)
+  fixes.js            réparations de données au démarrage (idempotentes)
   app.js              démarrage + délégation globale des événements
   views/
     gate.js           choix et création de profil
     library.js        liste des textes, ajout, lecteur immersif
+    catalog.js        bibliothèque par niveau (A1 → B1)
+    reader-extras.js  sous le texte : traduction, grammaire, questions, écoute
     word-sheet.js     fiche mot (partagée) + pratique de prononciation
     review.js         session de révision
     words.js          dictionnaire personnel + import CSV
@@ -80,6 +84,8 @@ Trois points volontaires, à ne pas « corriger » par mégarde :
 | une nouvelle source de fichiers      | `files.js`                                  |
 | changer l'algorithme de révision     | `fsrs.js` uniquement — rien d'autre ne le connaît |
 | une nouvelle langue                  | `lang.js` (`LANGS`) + `data/dict-xx.json`   |
+| un texte à la bibliothèque           | `data/texts-xx.json` (format en tête de `catalog.js`) + ses mots dans `data/dict-xx.json` |
+| réparer des données déjà enregistrées | `fixes.js` (une fonction idempotente de plus) |
 | un geste dans le lecteur             | `views/library.js` (`attachSelection()`)    |
 
 Si un ajout t'oblige à modifier cinq fichiers, c'est le signe que la
@@ -242,3 +248,29 @@ seul point à modifier.
 
 Usage personnel. Les dictionnaires ajoutés gardent la licence de leur source —
 VESUM et OpenRussian ont chacun la leur, à vérifier avant toute redistribution.
+
+## Bibliothèque de textes
+
+`data/texts-ru.json` : 10 textes originaux écrits pour l'app (A1 → B1), qui
+suivent Pierre, un Lyonnais installé à Saint-Pétersbourg. Chaque texte porte
+ses accents toniques, une traduction paragraphe par paragraphe, des notes de
+grammaire et trois questions de compréhension. Tous leurs mots sont dans
+`data/dict-ru.json` (415 entrées, avec la vedette accentuée dans `a`).
+
+Un texte n'entre dans le profil qu'à sa première ouverture. Ensuite, le
+contenu du catalogue fait foi : une correction livrée avec une mise à jour
+remplace l'ancienne version dans le profil (les mots déjà enregistrés gardent
+leur phrase, rien ne casse). Les réponses aux questions et la date de lecture
+sont stockées sur le texte du profil, donc incluses dans les sauvegardes.
+
+L'écoute du texte entier passe par la voix du téléphone, phrase par phrase.
+
+## Accents toniques et clés de recherche
+
+`stripStress()` ne retire **que** l'accent aigu ou grave posé sur une lettre
+cyrillique. Ne jamais revenir à la plage U+0300–U+036F : après décomposition
+Unicode, й = и + brève et ї = і + tréma. L'ancienne version transformait
+« большой » en « большои » — aucun mot avec й n'était trouvé dans le
+dictionnaire, la voix les prononçait mal, et le français perdait ses accents.
+`fixes.js` recalcule au démarrage les clés de mots enregistrés avec l'ancienne
+version.

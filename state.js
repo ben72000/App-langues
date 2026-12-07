@@ -18,6 +18,7 @@ export const state = {
   recTimeout: null,
   groqKeyTimer: null,
   pendingRows: null,  // lignes CSV en attente de confirmation d'import
+  listening: false,   // lecture à voix haute du texte entier en cours
 };
 
 export const $ = (s, r = document) => r.querySelector(s);

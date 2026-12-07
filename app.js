@@ -18,6 +18,9 @@ import { saveText, importFileFlow } from './views/library.js';
 import { paintCard, grade } from './views/review.js';
 import { importCsvFlow, runImport } from './views/words.js';
 import { doExport, doImportProfile } from './views/profile.js';
+import { openCatalogText } from './views/catalog.js';
+import { answerQuiz, markRead, toggleListen } from './views/reader-extras.js';
+import { runFixes } from './fixes.js';
 
 /* ---------------- Événements ---------------- */
 
@@ -33,6 +36,12 @@ document.addEventListener('click', async (e) => {
     if (state.suppressWordClick) return;
     return openWord(word.dataset.w, word.dataset.at);
   }
+
+  const cat = e.target.closest('[data-catalog]');
+  if (cat) return openCatalogText(cat.dataset.catalog);
+
+  const quiz = e.target.closest('[data-quiz]');
+  if (quiz) return answerQuiz(+quiz.dataset.quiz, +quiz.dataset.opt);
 
   const openText = e.target.closest('[data-open-text]');
   if (openText) { location.hash = '#/read/' + openText.dataset.openText; return; }
@@ -67,6 +76,9 @@ document.addEventListener('click', async (e) => {
     case 'save-text':       return saveText();
     case 'cancel':          location.hash = location.hash === '#/new-text' ? '#/library' : '#/words'; route(); return;
     case 'back-library':    location.hash = '#/library'; return;
+    case 'open-catalog':    location.hash = '#/catalog'; return;
+    case 'listen':          return toggleListen();
+    case 'mark-read':       return markRead();
     case 'close-sheet':     return closeSheet();
     case 'reveal':
       if (state.session && !state.session.revealed) { state.session.revealed = true; paintCard(); }
@@ -118,6 +130,7 @@ document.addEventListener('input', async (e) => {
 
 (async function boot() {
   await db.open();
+  await runFixes();
   const uid = await db.meta('currentUser');
   const user = uid ? await db.get('users', uid) : null;
   if (user) {
